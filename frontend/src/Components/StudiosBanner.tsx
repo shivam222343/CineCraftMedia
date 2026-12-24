@@ -1,7 +1,10 @@
 import React from 'react';
 import { CinecraftMediaLogo, ArrowRightIcon } from './Icons';
+import { usePublicContent } from '../context/PublicContentContext';
+import { getAssetDisplayUrl } from '../admin/api';
 
 export const StudiosBanner: React.FC = () => {
+  const { content } = usePublicContent();
   return (
     <section
       id="studios"
@@ -85,7 +88,7 @@ export const StudiosBanner: React.FC = () => {
               letterSpacing: '-1px',
             }}
           >
-            Campaigns, events and content for brands and creatives that want to shape culture.
+            {content.studios.title}
           </h2>
 
           <p
@@ -97,13 +100,13 @@ export const StudiosBanner: React.FC = () => {
               maxWidth: '520px',
             }}
           >
-            Through Cinecraft Studios, we bring the same relentless production craft and creative agility to commercial campaigns, music drops, and high-profile brand activations. Built around collaboration, executed by masters.
+            {content.studios.subtitle}
           </p>
 
           <a
-            href="#studios"
-            target="_blank"
-            rel="noopener noreferrer"
+            href={content.studios.ctaLink || '#studios'}
+            target={content.studios.ctaLink?.startsWith('http') ? '_blank' : undefined}
+            rel={content.studios.ctaLink?.startsWith('http') ? 'noopener noreferrer' : undefined}
             style={{
               display: 'inline-flex',
               alignItems: 'center',
@@ -128,7 +131,7 @@ export const StudiosBanner: React.FC = () => {
               e.currentTarget.style.transform = 'translateY(0)';
             }}
           >
-            <span>Explore Cinecraft Studios</span>
+            <span>{content.studios.ctaText}</span>
             <ArrowRightIcon size={18} />
           </a>
         </div>
@@ -143,7 +146,7 @@ export const StudiosBanner: React.FC = () => {
           }}
         >
           <img
-            src="media/IMG_9917.JPG.webp"
+            src={getAssetDisplayUrl(content.studios.image)}
             alt="Cinecraft Studios Commercial Project"
             style={{
               width: '100%',

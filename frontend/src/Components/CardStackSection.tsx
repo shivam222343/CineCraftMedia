@@ -1,130 +1,21 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { SquiggleSvg, ArrowRightIcon } from './Icons';
-
-interface ServiceItem {
-  id: string;
-  title: string;
-  image: string;
-  description: string;
-  deliverables: string[];
-}
-
-const SERVICES_DATA: ServiceItem[] = [
-  {
-    id: 'photography',
-    title: 'PHOTOGRAPHY',
-    image: '/media/services/photography.jpg',
-    description:
-      'Capturing defining moments with precision, creative composition, and vivid color fidelity across high-fashion editorials, live concerts, and brand campaigns.',
-    deliverables: [
-      'Fashion & Editorial Stills',
-      'Live Concert & Festival Coverage',
-      'Brand & Commercial Product Shoots',
-      'High-Res Retouched Masters',
-    ],
-  },
-  {
-    id: 'videography',
-    title: 'VIDEOGRAPHY',
-    image: '/media/services/videography.jpg',
-    description:
-      'Dynamic, agile video production for live events, digital campaigns, aftermovies, and brand commercials with seamless handheld and gimbal stabilization.',
-    deliverables: [
-      'Commercial & Aftermovie Coverage',
-      'Multi-Cam Concert Captures',
-      'Gimbal & Motion Tracking',
-      '4K High Bitrate Broadcast Masters',
-    ],
-  },
-  {
-    id: 'cinematography',
-    title: 'CINEMATOGRAPHY',
-    image: '/media/services/cinematography.jpg',
-    description:
-      'Full-spectrum cinema direction, master framing, and dramatic camera movement crafted to bring high-impact visual stories, music videos, and commercial narratives to life.',
-    deliverables: [
-      'High-End Feature & Commercial Shoots',
-      'Anamorphic & Prime Lens Mastery',
-      'Lighting Design & Mood Realization',
-      'Directorial Vision & Storyboards',
-    ],
-  },
-  {
-    id: 'commercial-drone',
-    title: 'COMMERCIAL DRONE',
-    image: '/media/services/commercial_drone.jpg',
-    description:
-      'Licensed high-altitude aerial cinematography, dual-operator cinema drone packages, and precision aerial survey tailored for high-end commercials, films, and industrial showcases.',
-    deliverables: [
-      'DGCA Certified Drone Pilots',
-      'DJI Inspire 3 & Mavic Cine Fleet',
-      'High-Altitude 8K ProRes RAW',
-      'Dual Operator Master Wheels Control',
-    ],
-  },
-  {
-    id: 'fpv-drone-project',
-    title: 'FPV DRONE PROJECT',
-    image: '/media/services/fpv_drone.jpg',
-    description:
-      'Adrenaline-fueled high-speed FPV tracking, cinelifter high-velocity chase sequences, and seamless indoor fly-throughs delivering angles impossible with standard cameras.',
-    deliverables: [
-      'Custom High-Speed Cinelifter Rigs',
-      'Automotive Chase & Action Sports Tracking',
-      'Micro-FPV One-Take Indoor Fly-Throughs',
-      'Ultra-Smooth GyroFlow Stabilization',
-    ],
-  },
-  {
-    id: 'graphics-designing',
-    title: 'GRAPHICS DESIGNING',
-    image: '/media/services/graphics_designing.jpg',
-    description:
-      'Bespoke visual identity systems, theater-grade key-art posters, typography, brand collateral, and high-impact digital marketing assets built to command attention.',
-    deliverables: [
-      'Movie & Show Teaser Key Art',
-      'Typography & Brand Identity Design',
-      'Social Media Campaign Systems',
-      'Large-Format Print & Billboard Assets',
-    ],
-  },
-  {
-    id: 'animation',
-    title: 'ANIMATION',
-    image: '/media/services/animation.jpg',
-    description:
-      'Imaginative 2D and 3D animation, stylized character design, kinetic typography, and motion graphics that explain complex ideas and craft unforgettable narrative worlds.',
-    deliverables: [
-      '3D Character Modeling & Rigging',
-      'Kinetic Motion Typography',
-      '2D/3D Explainer & Product Animations',
-      'Broadcast Package Design & Openers',
-    ],
-  },
-  {
-    id: 'vfx-post-production',
-    title: 'VFX AND POST PRODUCTION',
-    image: '/media/services/vfx_post_production.jpg',
-    description:
-      'Complete post-production finishing including seamless CGI compositing, cleanups, screen replacements, dynamic DaVinci Resolve color grading, and broadcast sound mastering.',
-    deliverables: [
-      'Advanced CGI & Live-Action Compositing',
-      'DaVinci Resolve Color Grading',
-      'Green Screen & Wire Removal Cleanups',
-      'Cinematic Sound Design & 5.1 Mastering',
-    ],
-  },
-];
+import { usePublicContent, type ServiceCardItem } from '../context/PublicContentContext';
+import { getAssetDisplayUrl } from '../admin/api';
 
 interface CardStackSectionProps {
   onNavigateEquipments?: () => void;
 }
 
 export const CardStackSection: React.FC<CardStackSectionProps> = ({ onNavigateEquipments }) => {
+  const { content } = usePublicContent();
+  const SERVICES_DATA = content.services.items;
   const [activeCardIndex, setActiveCardIndex] = useState(0);
-  const [selectedService, setSelectedService] = useState<ServiceItem | null>(null);
+  const [selectedService, setSelectedService] = useState<ServiceCardItem | null>(null);
   const [pinState, setPinState] = useState<'before' | 'pinned' | 'after'>('before');
   const containerRef = useRef<HTMLDivElement>(null);
+
+  const safeCardIndex = SERVICES_DATA.length > 0 ? Math.min(activeCardIndex, SERVICES_DATA.length - 1) : 0;
 
   // Track scroll position through the section to advance card index and maintain bulletproof viewport pinning
   useEffect(() => {
@@ -138,15 +29,11 @@ export const CardStackSection: React.FC<CardStackSectionProps> = ({ onNavigateEq
             const windowHeight = window.innerHeight;
             const totalScrollable = containerRef.current.offsetHeight - windowHeight;
 
-            if (totalScrollable > 0) {
+            if (totalScrollable > 0 && SERVICES_DATA.length > 0) {
               const progress = Math.min(Math.max(-rect.top / totalScrollable, 0), 1);
               const newIdx = Math.min(Math.floor(progress * SERVICES_DATA.length), SERVICES_DATA.length - 1);
               setActiveCardIndex(newIdx);
 
-              // Fixed viewport pinning states (identical to VideoScrollSection for 100% mobile reliability):
-              // - before: Section is below current viewport
-              // - pinned: Section is actively in view (position: fixed, never scrolls off or leaves blank space)
-              // - after: User has scrolled past all cards, smoothly unpins to next section
               if (rect.top > 0) {
                 setPinState('before');
               } else if (rect.bottom <= windowHeight) {
@@ -170,9 +57,10 @@ export const CardStackSection: React.FC<CardStackSectionProps> = ({ onNavigateEq
       window.removeEventListener('scroll', handleScroll);
       window.removeEventListener('resize', handleScroll);
     };
-  }, []);
+  }, [SERVICES_DATA.length]);
 
   const handleNextCard = () => {
+    if (SERVICES_DATA.length === 0) return;
     setActiveCardIndex((prev) => (prev + 1) % SERVICES_DATA.length);
   };
 
@@ -255,7 +143,7 @@ export const CardStackSection: React.FC<CardStackSectionProps> = ({ onNavigateEq
                   textShadow: '0 0 35px rgba(255, 81, 33, 0.4)',
                 }}
               >
-                Our
+                {content.services.eyebrow}
               </div>
               <h2
                 style={{
@@ -269,7 +157,7 @@ export const CardStackSection: React.FC<CardStackSectionProps> = ({ onNavigateEq
                   margin: '4px 0 0 0',
                 }}
               >
-                SERVICES
+                {content.services.title}
               </h2>
             </div>
 
@@ -284,17 +172,16 @@ export const CardStackSection: React.FC<CardStackSectionProps> = ({ onNavigateEq
                 marginBottom: '36px',
               }}
             >
-              From concept through to delivery, we create and produce campaigns that are thoughtful, collaborative, and
-              built to land across every touchpoint.
+              {content.services.subtitle}
             </p>
 
             <div className="card-stack-actions" style={{ display: 'flex', alignItems: 'center', gap: '14px', flexWrap: 'wrap' }}>
               <button
-                onClick={() => setSelectedService(SERVICES_DATA[activeCardIndex])}
+                onClick={() => SERVICES_DATA[safeCardIndex] && setSelectedService(SERVICES_DATA[safeCardIndex])}
                 className="btn-pill"
                 data-cursor-label="VIEW"
               >
-                <span>All services</span>
+                <span>{content.services.ctaText}</span>
                 <ArrowRightIcon size={18} />
               </button>
 
@@ -310,7 +197,7 @@ export const CardStackSection: React.FC<CardStackSectionProps> = ({ onNavigateEq
                     color: '#2dd4bf',
                   }}
                 >
-                  <span>Equipments</span>
+                  <span>{content.services.equipmentsBtnText}</span>
                   <span style={{ fontSize: '15px' }}>↗</span>
                 </button>
               )}
@@ -331,10 +218,10 @@ export const CardStackSection: React.FC<CardStackSectionProps> = ({ onNavigateEq
                   onClick={() => setActiveCardIndex(idx)}
                   style={{
                     height: '4px',
-                    width: activeCardIndex === idx ? '36px' : '16px',
+                    width: safeCardIndex === idx ? '36px' : '16px',
                     borderRadius: '2px',
                     backgroundColor:
-                      activeCardIndex === idx ? 'var(--swatch--brand)' : 'rgba(252, 242, 189, 0.25)',
+                      safeCardIndex === idx ? 'var(--swatch--brand)' : 'rgba(252, 242, 189, 0.25)',
                     transition: 'all 0.3s ease',
                   }}
                   aria-label={`Select ${srv.title}`}
@@ -355,9 +242,9 @@ export const CardStackSection: React.FC<CardStackSectionProps> = ({ onNavigateEq
             className="cards-deck-container"
           >
             {SERVICES_DATA.map((service, index) => {
-              const isPassed = index < activeCardIndex;
-              const isCurrent = index === activeCardIndex;
-              const offsetFromActive = index - activeCardIndex;
+              const isPassed = index < safeCardIndex;
+              const isCurrent = index === safeCardIndex;
+              const offsetFromActive = index - safeCardIndex;
 
               // Tilt top card ~3.5deg like Screenshot 4
               const baseRotation = (index % 2 === 0 ? 3 : -2) + offsetFromActive * 2;
@@ -395,7 +282,7 @@ export const CardStackSection: React.FC<CardStackSectionProps> = ({ onNavigateEq
                   className="service-card-item"
                 >
                   <img
-                    src={service.image}
+                    src={getAssetDisplayUrl(service.image)}
                     alt={service.title}
                     style={{
                       width: '100%',
@@ -566,7 +453,7 @@ export const CardStackSection: React.FC<CardStackSectionProps> = ({ onNavigateEq
             </h2>
 
             <img
-              src={selectedService.image}
+              src={getAssetDisplayUrl(selectedService.image)}
               alt={selectedService.title}
               style={{
                 width: '100%',

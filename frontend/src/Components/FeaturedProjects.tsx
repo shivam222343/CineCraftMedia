@@ -1,102 +1,19 @@
 import React, { useState } from 'react';
-
-interface Project {
-  id: string;
-  title: string;
-  stencilTitle: string;
-  category: string;
-  image: string;
-  client: string;
-  services: string[];
-  description?: string;
-}
-
-const PROJECTS: Project[] = [
-  {
-    id: 'the-valley-run',
-    title: 'THE VALLEY RUN',
-    stencilTitle: 'VALLEY RUN',
-    category: 'High-Speed Drag Racing, FPV Drones & Trackside Cinematography',
-    image: '/media/work/Valley.webp',
-    client: 'The Valley Run Drag Racing',
-    services: ['Automotive', 'Racing', 'Drones'],
-    description:
-      'High-octane drag racing and automotive festival coverage featuring high-speed FPV drone tracking, precision trackside cinema cameras, and viral cinematic aftermovies.',
-  },
-  {
-    id: 'fast-and-fabulous',
-    title: 'FAST AND FABULOUS',
-    stencilTitle: 'FAST & FAB',
-    category: 'Exotic Supercar Convoy & Lifestyle Festival',
-    image: '/media/work/fast_and_fabulous.jpg',
-    client: 'Fast & Fabulous',
-    services: ['Automotive', 'Drones'],
-    description:
-      'Ultra-exclusive supercar rally and lifestyle automotive festival captured with car-to-car rolling rigs, high-altitude drone tracking, and cinematic aftermovies showcasing exotic horsepower.',
-  },
-  {
-    id: 'indian-supercross',
-    title: 'INDIAN SUPERCROSS RACING LEAGUE',
-    stencilTitle: 'ISRL',
-    category: 'International Stadium Supercross Championship',
-    image: '/media/work/supercross_racing.jpg',
-    client: 'Indian Supercross Racing League (ISRL)',
-    services: ['Racing', 'Drones', 'Live Events'],
-    description:
-      "India's premier international stadium supercross dirt bike championship. Massive dirt jumps, floodlit stadium pyrotechnics, and high-speed FPV chasing riders mid-air.",
-  },
-  {
-    id: 'deccan-hill-run',
-    title: 'DECCAN HILL RUN',
-    stencilTitle: 'DECCAN RUN',
-    category: 'Western Ghats Mountain Marathon & Hill Sprint',
-    image: '/media/work/deccan_hill_run.jpg',
-    client: 'Deccan Hill Run',
-    services: ['Racing', 'Drones', 'Live Events'],
-    description:
-      'Iconic mountain marathon winding through the misty ghats of the Western Ghats. Sweeping high-altitude drone perspectives, athlete tracking, and inspirational cinematic recap films.',
-  },
-  {
-    id: 'automotive-commercials',
-    title: 'AUTOMOTIVE COMMERCIALS (BRIXTON & TURTLE WAX)',
-    stencilTitle: 'COMMERCIALS',
-    category: 'Brixton Motorcycles & Turtle Wax Studio Commercials',
-    image: '/media/work/automotive_commercials.jpg',
-    client: 'Brixton Motorcycles & Turtle Wax',
-    services: ['Commercials', 'Automotive'],
-    description:
-      'Bespoke brand commercial campaigns for Brixton Motorcycles and Turtle Wax detailing. Precision studio lighting, dynamic rolling shots, macro liquid physics, and theatrical color grading.',
-  },
-  {
-    id: 'concerts',
-    title: 'CONCERTS & MUSIC FESTIVALS',
-    stencilTitle: 'CONCERTS',
-    category: 'Hello Seoul • Lollapalooza • Sunburn Kop • Bryan Adams (Goa & Hyd)',
-    image: '/media/work/Sunburn.webp',
-    client: 'Global Concert Tours & Festival Promoters',
-    services: ['Concerts', 'Live Events', 'Drones'],
-    description:
-      'Mega-scale live concert coverage across Asia and India: Bryan Adams India Tour (Goa & Hyderabad), Lollapalooza Mumbai, Sunburn Festival, and Hello Seoul K-Pop Festival. Multi-cam broadcast, drone fly-overs, and electrifying aftermovies.',
-  },
-];
-
-const CATEGORIES = [
-  'All',
-  'Automotive',
-  'Concerts',
-  'Racing',
-  'Commercials',
-  'Drones',
-];
+import { usePublicContent, type WorkProjectItem } from '../context/PublicContentContext';
+import { getAssetDisplayUrl } from '../admin/api';
 
 export const FeaturedProjects: React.FC = () => {
+  const { content } = usePublicContent();
+  const PROJECTS = content.work.projects;
+  const CATEGORIES = content.work.categories;
   const [filter, setFilter] = useState('All');
-  const [activeProject, setActiveProject] = useState<Project | null>(null);
+  const [activeProject, setActiveProject] = useState<WorkProjectItem | null>(null);
 
+  const safeFilter = CATEGORIES.includes(filter) ? filter : 'All';
   const filtered =
-    filter === 'All'
+    safeFilter === 'All'
       ? PROJECTS
-      : PROJECTS.filter((p) => p.services.some((s) => s.toLowerCase() === filter.toLowerCase()));
+      : PROJECTS.filter((p) => p.services.some((s) => s.toLowerCase() === safeFilter.toLowerCase()));
 
   return (
     <section
@@ -127,7 +44,7 @@ export const FeaturedProjects: React.FC = () => {
                   display: 'inline-block',
                 }}
               >
-                Our
+                {content.work.eyebrow}
               </div>
               <h2
                 style={{
@@ -140,14 +57,14 @@ export const FeaturedProjects: React.FC = () => {
                   textTransform: 'uppercase',
                 }}
               >
-                WORK
+                {content.work.title}
               </h2>
             </div>
 
             {/* Vertical Category Filter List */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
               {CATEGORIES.map((cat) => {
-                const isSelected = filter === cat;
+                const isSelected = safeFilter === cat;
                 return (
                   <button
                     key={cat}
@@ -210,7 +127,7 @@ export const FeaturedProjects: React.FC = () => {
                 {/* Full Bleed Campaign Visual */}
                 <div style={{ position: 'relative', width: '100%', height: '540px', overflow: 'hidden' }}>
                   <img
-                    src={project.image}
+                    src={getAssetDisplayUrl(project.image)}
                     alt={project.title}
                     style={{
                       width: '100%',
@@ -327,7 +244,7 @@ export const FeaturedProjects: React.FC = () => {
             }}
           >
             <img
-              src={activeProject.image}
+              src={getAssetDisplayUrl(activeProject.image)}
               alt={activeProject.title}
               style={{
                 width: '100%',

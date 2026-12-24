@@ -389,8 +389,12 @@ export const getAssetDisplayUrl = (url: string): string => {
   if (url.startsWith('http://') || url.startsWith('https://') || url.startsWith('blob:') || url.startsWith('data:')) {
     return url;
   }
-  const base = API_BASE.replace(/\/api$/, '');
-  return `${base}${url.startsWith('/') ? '' : '/'}${url}`;
+  // Only `/uploads/...` lives on the Express backend; `/media/...`, `media/...`, and `/videos/...` are served from frontend public assets
+  if (url.startsWith('/uploads/') || url.startsWith('uploads/')) {
+    const base = API_BASE.replace(/\/api$/, '');
+    return `${base}${url.startsWith('/') ? '' : '/'}${url}`;
+  }
+  return url.startsWith('/') ? url : `/${url}`;
 };
 
 export const apiGetAssets = async (): Promise<MediaAsset[]> => {
@@ -453,8 +457,19 @@ export const apiUploadAssetFile = async (
     console.warn('[Asset Upload API] Backend upload error, using local fallback:', err);
   }
 
-  // Graceful offline fallback
-  const localUrl = URL.createObjectURL(file);
+  // Graceful offline fallback (persist small images as Data URL so they survive reload)
+  let localUrl = URL.createObjectURL(file);
+  if (file.type.startsWith('image/') && file.size <= 2 * 1024 * 1024) {
+    try {
+      localUrl = await new Promise<string>((resolve) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : localUrl);
+        reader.onerror = () => resolve(localUrl);
+        reader.readAsDataURL(file);
+      });
+    } catch {}
+  }
+
   const fallbackAsset: MediaAsset = {
     id: `local-asset-${Date.now()}`,
     section,

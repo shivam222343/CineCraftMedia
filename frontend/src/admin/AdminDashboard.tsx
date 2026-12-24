@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import './admin.css';
 import type {
   AdminUser,
@@ -7,6 +7,7 @@ import type {
   SectionContent,
   MediaAsset,
 } from './types';
+import type { HrmsStoreSnapshot } from './hrTypes';
 import {
   apiGetTheme,
   apiGetContent,
@@ -22,6 +23,8 @@ import {
   apiApproveAdminRequest,
   apiRejectAdminRequest,
 } from './api';
+import { hrApi } from './hrApi';
+import { INITIAL_HR_SNAPSHOT } from './hrSeedData';
 import {
   INITIAL_THEME,
   INITIAL_SECTIONS,
@@ -32,8 +35,34 @@ import { CmsStudioView } from './CmsStudioView';
 import { AdminAuthModal } from './AdminAuthModal';
 import { useTheme } from '../context/ThemeContext';
 import { CinecraftMediaLogo } from '../Components/Icons';
+import { HrDashboardView } from './hr/HrDashboardView';
+import { WorkforceView } from './hr/WorkforceView';
+import { AttendanceView } from './hr/AttendanceView';
+import { LeaveView } from './hr/LeaveView';
+import { PayrollView } from './hr/PayrollView';
+import { PerformanceHiringView } from './hr/PerformanceHiringView';
+import { AssetsHelpdeskView } from './hr/AssetsHelpdeskView';
+import { MeetingsView } from './hr/MeetingsView';
+import { OperationsCrmView } from './hr/OperationsCrmView';
+import { PublicPagesManager, type PublicSectionSlug } from './cms/PublicPagesManager';
 
-export type AdminTab = 'dashboard' | 'meetings' | 'ccm-studio' | 'operations';
+export type AdminTab =
+  | 'site-hero'
+  | 'site-services'
+  | 'site-work'
+  | 'site-about'
+  | 'site-studios'
+  | 'site-footer'
+  | 'ccm-studio'
+  | 'dashboard'
+  | 'workforce'
+  | 'attendance'
+  | 'leaves'
+  | 'payroll'
+  | 'performance'
+  | 'assets'
+  | 'meetings'
+  | 'operations';
 
 interface AdminDashboardProps {
   onBackToPublicSite: () => void;
@@ -41,50 +70,53 @@ interface AdminDashboardProps {
 
 const TAB_CONFIG: Record<
   AdminTab,
-  { label: string; path: string; title: string }
+  { label: string; path: string; title: string; group: 'Public Website' | 'HROne Suite' | 'Operations' }
 > = {
-  dashboard: { label: 'Dashboard', path: '/admin/dashboard', title: 'Dashboard' },
-  meetings: { label: 'Meetings', path: '/admin/meetings', title: 'Meetings' },
-  'ccm-studio': { label: 'CCM Studio', path: '/admin/ccm-studio', title: 'CCM Studio' },
-  operations: { label: 'Operations', path: '/admin/operations', title: 'Operations' },
+  'site-hero': { label: 'Hero & Showreel', path: '/admin/site-hero', title: 'Hero & Showreel', group: 'Public Website' },
+  'site-services': { label: 'Services', path: '/admin/site-services', title: 'Services Manager', group: 'Public Website' },
+  'site-work': { label: 'Work / Portfolio', path: '/admin/site-work', title: 'Work Showcase', group: 'Public Website' },
+  'site-about': { label: 'About / Ethos', path: '/admin/site-about', title: 'About Section', group: 'Public Website' },
+  'site-studios': { label: 'Studios & Gear', path: '/admin/site-studios', title: 'Studios & Equipments', group: 'Public Website' },
+  'site-footer': { label: 'Footer & Contact', path: '/admin/site-footer', title: 'Footer & Contact', group: 'Public Website' },
+  'ccm-studio': { label: 'CCM Studio', path: '/admin/ccm-studio', title: 'CCM Studio Theme', group: 'Public Website' },
+  dashboard: { label: 'Dashboard', path: '/admin/dashboard', title: 'HROne Dashboard', group: 'HROne Suite' },
+  workforce: { label: 'Workforce', path: '/admin/workforce', title: 'Workforce & Directory', group: 'HROne Suite' },
+  attendance: { label: 'Attendance', path: '/admin/attendance', title: 'Attendance & Shifts', group: 'HROne Suite' },
+  leaves: { label: 'Leaves', path: '/admin/leaves', title: 'Leave & Holidays', group: 'HROne Suite' },
+  payroll: { label: 'Payroll', path: '/admin/payroll', title: 'Payroll & Expenses', group: 'HROne Suite' },
+  performance: { label: 'Performance & ATS', path: '/admin/performance', title: 'PMS & Hiring ATS', group: 'HROne Suite' },
+  assets: { label: 'Assets & Desk', path: '/admin/assets', title: 'Assets & Helpdesk', group: 'HROne Suite' },
+  meetings: { label: 'Meetings', path: '/admin/meetings', title: 'Meetings & 1-on-1s', group: 'HROne Suite' },
+  operations: { label: 'Operations', path: '/admin/operations', title: 'Client Operations & CRM', group: 'Operations' },
 };
 
 const parseTabFromPath = (path: string): AdminTab => {
   const clean = path.toLowerCase().replace(/\/+$/, '');
-  if (clean.endsWith('/meetings')) return 'meetings';
+  if (clean.endsWith('/site-hero')) return 'site-hero';
+  if (clean.endsWith('/site-services')) return 'site-services';
+  if (clean.endsWith('/site-work')) return 'site-work';
+  if (clean.endsWith('/site-about')) return 'site-about';
+  if (clean.endsWith('/site-studios')) return 'site-studios';
+  if (clean.endsWith('/site-footer')) return 'site-footer';
   if (clean.endsWith('/ccm-studio') || clean.endsWith('/cms') || clean.endsWith('/studio')) return 'ccm-studio';
+  if (clean.endsWith('/workforce') || clean.endsWith('/employees') || clean.endsWith('/directory')) return 'workforce';
+  if (clean.endsWith('/attendance') || clean.endsWith('/shifts')) return 'attendance';
+  if (clean.endsWith('/leaves') || clean.endsWith('/holidays')) return 'leaves';
+  if (clean.endsWith('/payroll') || clean.endsWith('/expenses')) return 'payroll';
+  if (clean.endsWith('/performance') || clean.endsWith('/hiring') || clean.endsWith('/ats')) return 'performance';
+  if (clean.endsWith('/assets') || clean.endsWith('/helpdesk') || clean.endsWith('/policies')) return 'assets';
+  if (clean.endsWith('/meetings')) return 'meetings';
   if (clean.endsWith('/operations') || clean.endsWith('/client-operations') || clean.endsWith('/leads')) return 'operations';
   return 'dashboard';
 };
 
-const EmptyScreenView: React.FC<{
-  title: string;
-  icon?: React.ReactNode;
-}> = ({ title, icon }) => (
-  <div className="adm-empty-screen">
-    <div className="adm-empty-icon-wrap">
-      {icon || (
-        <svg
-          width="28"
-          height="28"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="#055dff"
-          strokeWidth="2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        >
-          <circle cx="12" cy="12" r="10"></circle>
-          <polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"></polygon>
-        </svg>
-      )}
-    </div>
-    <h2 className="adm-empty-title">{title}</h2>
-    <p className="adm-empty-subtitle">
-      This section is currently under development. Team Mavericks developers are preparing the metadata modules for this screen.
-    </p>
-  </div>
-);
+const isPublicSectionTab = (tab: AdminTab): tab is PublicSectionSlug =>
+  tab === 'site-hero' ||
+  tab === 'site-services' ||
+  tab === 'site-work' ||
+  tab === 'site-about' ||
+  tab === 'site-studios' ||
+  tab === 'site-footer';
 
 export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBackToPublicSite }) => {
   const { theme: activeTheme, toggleTheme } = useTheme();
@@ -107,6 +139,16 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBackToPublicSi
   const [sections, setSections] = useState<SectionContent>(INITIAL_SECTIONS);
   const [assets, setAssets] = useState<MediaAsset[]>(INITIAL_ASSETS);
 
+  // HROne Enterprise Workforce & HRMS State
+  const [hrData, setHrData] = useState<HrmsStoreSnapshot>(INITIAL_HR_SNAPSHOT);
+
+  const refreshHrData = useCallback(async () => {
+    const res = await hrApi.getOverview();
+    if (res?.snapshot) {
+      setHrData(res.snapshot);
+    }
+  }, []);
+
   // Live Notifications & Approval Center
   const [notifications, setNotifications] = useState<AdminNotification[]>([]);
   const [hasUnread, setHasUnread] = useState<boolean>(false);
@@ -127,7 +169,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBackToPublicSi
 
     const verifySession = async () => {
       setIsAuthChecking(true);
-      // Check for token returned in query params from Google OAuth callback: /admin?token=XYZ
       const params = new URLSearchParams(window.location.search);
       const urlToken = params.get('token');
       if (urlToken) {
@@ -165,6 +206,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBackToPublicSi
       isMounted = false;
     };
   }, []);
+
+  // Load HROne Workforce data once authenticated
+  useEffect(() => {
+    if (currentUser) {
+      refreshHrData();
+    }
+  }, [currentUser, refreshHrData]);
 
   // 2. Real-time WebSocket connection for active admin to receive live candidate requests
   useEffect(() => {
@@ -424,11 +472,21 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBackToPublicSi
     );
   }
 
+  const pendingLeavesCount = hrData.leaves.filter((l) => l.status === 'Pending').length;
+  const pendingRegCount = hrData.attendance.filter((a) => a.regularizationRequest?.status === 'Pending').length;
+  const openTicketsCount = hrData.tickets.filter((t) => t.status === 'Open' || t.status === 'In Progress').length;
+  const userInitials = (currentUser.name || 'Admin')
+    .split(' ')
+    .map((p) => p[0])
+    .join('')
+    .slice(0, 2)
+    .toUpperCase();
+
   return (
     <div className="adm-root">
       {/* Sidebar Navigation */}
       <aside className="adm-sidebar">
-        {/* Brand Header with Cinecraft Logo (exact matching public navbar) */}
+        {/* Brand Header with Cinecraft Logo */}
         <div className="adm-sidebar-brand">
           <div className="adm-brand-logo-container">
             <CinecraftMediaLogo height={30} />
@@ -466,96 +524,219 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBackToPublicSi
                 </span>
               </span>
             </h2>
-            <span className="adm-brand-subtitle">Admin Console</span>
+            <span className="adm-brand-subtitle">Admin &amp; CMS Console</span>
           </div>
         </div>
 
         {/* Primary Nav Links */}
         <nav className="adm-nav-group">
-          <div className="adm-nav-label">Core Engine</div>
+          {/* ============================================================== */}
+          {/* TOP SECTION: PUBLIC WEBSITE & PAGE SECTIONS MANAGER            */}
+          {/* ============================================================== */}
+          <div className="adm-nav-label" style={{ color: 'var(--adm-primary)' }}>
+            Public Website CMS
+          </div>
 
-          {/* 1. Dashboard */}
           <button
-            className={`adm-nav-item ${activeTab === 'dashboard' ? 'active' : ''}`}
-            onClick={() => handleTabClick('dashboard')}
+            className={`adm-nav-item ${activeTab === 'site-hero' ? 'active' : ''}`}
+            onClick={() => handleTabClick('site-hero')}
           >
-            <svg
-              className="adm-nav-icon"
-              width="18"
-              height="18"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-            >
-              <rect x="3" y="3" width="7" height="9"></rect>
-              <rect x="14" y="3" width="7" height="5"></rect>
-              <rect x="14" y="12" width="7" height="9"></rect>
-              <rect x="3" y="16" width="7" height="5"></rect>
+            <svg className="adm-nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+              <rect x="2" y="3" width="20" height="14" rx="2" ry="2"></rect>
+              <line x1="8" y1="21" x2="16" y2="21"></line>
+              <line x1="12" y1="17" x2="12" y2="21"></line>
             </svg>
-            <span className="adm-nav-text">Dashboard</span>
+            <span className="adm-nav-text">Hero &amp; Showreel</span>
           </button>
 
-          {/* 2. Meetings */}
           <button
-            className={`adm-nav-item ${activeTab === 'meetings' ? 'active' : ''}`}
-            onClick={() => handleTabClick('meetings')}
+            className={`adm-nav-item ${activeTab === 'site-services' ? 'active' : ''}`}
+            onClick={() => handleTabClick('site-services')}
           >
-            <svg
-              className="adm-nav-icon"
-              width="18"
-              height="18"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-            >
+            <svg className="adm-nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+              <rect x="3" y="3" width="18" height="18" rx="2"></rect>
+              <path d="M3 9h18"></path>
+              <path d="M9 21V9"></path>
+            </svg>
+            <span className="adm-nav-text">Services</span>
+          </button>
+
+          <button
+            className={`adm-nav-item ${activeTab === 'site-work' ? 'active' : ''}`}
+            onClick={() => handleTabClick('site-work')}
+          >
+            <svg className="adm-nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+              <rect x="2" y="2" width="20" height="20" rx="2.18" ry="2.18"></rect>
+              <line x1="7" y1="2" x2="7" y2="22"></line>
+              <line x1="17" y1="2" x2="17" y2="22"></line>
+              <line x1="2" y1="12" x2="22" y2="12"></line>
+            </svg>
+            <span className="adm-nav-text">Work / Portfolio</span>
+          </button>
+
+          <button
+            className={`adm-nav-item ${activeTab === 'site-about' ? 'active' : ''}`}
+            onClick={() => handleTabClick('site-about')}
+          >
+            <svg className="adm-nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
               <circle cx="12" cy="12" r="10"></circle>
-              <polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"></polygon>
+              <line x1="12" y1="16" x2="12" y2="12"></line>
+              <line x1="12" y1="8" x2="12.01" y2="8"></line>
             </svg>
-            <span className="adm-nav-text">Meetings</span>
+            <span className="adm-nav-text">About / Ethos</span>
           </button>
 
-          {/* 3. CCM Studio */}
+          <button
+            className={`adm-nav-item ${activeTab === 'site-studios' ? 'active' : ''}`}
+            onClick={() => handleTabClick('site-studios')}
+          >
+            <svg className="adm-nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+              <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path>
+              <circle cx="12" cy="13" r="4"></circle>
+            </svg>
+            <span className="adm-nav-text">Studios &amp; Equipments</span>
+          </button>
+
+          <button
+            className={`adm-nav-item ${activeTab === 'site-footer' ? 'active' : ''}`}
+            onClick={() => handleTabClick('site-footer')}
+          >
+            <svg className="adm-nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+              <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path>
+              <circle cx="12" cy="10" r="3"></circle>
+            </svg>
+            <span className="adm-nav-text">Footer &amp; Contact</span>
+          </button>
+
           <button
             className={`adm-nav-item ${activeTab === 'ccm-studio' ? 'active' : ''}`}
             onClick={() => handleTabClick('ccm-studio')}
           >
-            <svg
-              className="adm-nav-icon"
-              width="18"
-              height="18"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-            >
+            <svg className="adm-nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
               <polygon points="12 2 2 7 12 12 22 7 12 2"></polygon>
               <polyline points="2 17 12 22 22 17"></polyline>
               <polyline points="2 12 12 17 22 12"></polyline>
             </svg>
             <span className="adm-nav-text">CCM Studio</span>
-            <span className="adm-nav-badge">v1</span>
+            <span className="adm-nav-badge">Theme</span>
           </button>
 
-          {/* 4. Operations */}
+          {/* ============================================================== */}
+          {/* HRONE WORKFORCE & EMPLOYER MANAGEMENT SUITE                    */}
+          {/* ============================================================== */}
+          <div className="adm-nav-label" style={{ marginTop: '10px' }}>HROne Workforce Suite</div>
+
+          <button
+            className={`adm-nav-item ${activeTab === 'dashboard' ? 'active' : ''}`}
+            onClick={() => handleTabClick('dashboard')}
+          >
+            <svg className="adm-nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+              <rect x="3" y="3" width="7" height="9"></rect>
+              <rect x="14" y="3" width="7" height="5"></rect>
+              <rect x="14" y="12" width="7" height="9"></rect>
+              <rect x="3" y="16" width="7" height="5"></rect>
+            </svg>
+            <span className="adm-nav-text">HR Dashboard</span>
+          </button>
+
+          <button
+            className={`adm-nav-item ${activeTab === 'workforce' ? 'active' : ''}`}
+            onClick={() => handleTabClick('workforce')}
+          >
+            <svg className="adm-nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+              <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
+              <circle cx="9" cy="7" r="4"></circle>
+              <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
+              <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
+            </svg>
+            <span className="adm-nav-text">Workforce</span>
+            <span className="adm-nav-badge">{hrData.employees.length}</span>
+          </button>
+
+          <button
+            className={`adm-nav-item ${activeTab === 'attendance' ? 'active' : ''}`}
+            onClick={() => handleTabClick('attendance')}
+          >
+            <svg className="adm-nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+              <circle cx="12" cy="12" r="10"></circle>
+              <polyline points="12 6 12 12 16 14"></polyline>
+            </svg>
+            <span className="adm-nav-text">Attendance &amp; Shifts</span>
+            {pendingRegCount > 0 && <span className="adm-nav-badge">{pendingRegCount}</span>}
+          </button>
+
+          <button
+            className={`adm-nav-item ${activeTab === 'leaves' ? 'active' : ''}`}
+            onClick={() => handleTabClick('leaves')}
+          >
+            <svg className="adm-nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+              <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
+              <line x1="16" y1="2" x2="16" y2="6"></line>
+              <line x1="8" y1="2" x2="8" y2="6"></line>
+              <line x1="3" y1="10" x2="21" y2="10"></line>
+            </svg>
+            <span className="adm-nav-text">Leaves &amp; Holidays</span>
+            {pendingLeavesCount > 0 && <span className="adm-nav-badge">{pendingLeavesCount}</span>}
+          </button>
+
+          <button
+            className={`adm-nav-item ${activeTab === 'payroll' ? 'active' : ''}`}
+            onClick={() => handleTabClick('payroll')}
+          >
+            <svg className="adm-nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+              <rect x="2" y="5" width="20" height="14" rx="2"></rect>
+              <line x1="2" y1="10" x2="22" y2="10"></line>
+            </svg>
+            <span className="adm-nav-text">Payroll &amp; Claims</span>
+          </button>
+
+          <button
+            className={`adm-nav-item ${activeTab === 'performance' ? 'active' : ''}`}
+            onClick={() => handleTabClick('performance')}
+          >
+            <svg className="adm-nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+              <polyline points="23 6 13.5 15.5 8.5 10.5 1 18"></polyline>
+              <polyline points="17 6 23 6 23 12"></polyline>
+            </svg>
+            <span className="adm-nav-text">PMS &amp; Hiring</span>
+          </button>
+
+          <button
+            className={`adm-nav-item ${activeTab === 'assets' ? 'active' : ''}`}
+            onClick={() => handleTabClick('assets')}
+          >
+            <svg className="adm-nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+            </svg>
+            <span className="adm-nav-text">Assets &amp; Helpdesk</span>
+            {openTicketsCount > 0 && <span className="adm-nav-badge">{openTicketsCount}</span>}
+          </button>
+
+          <button
+            className={`adm-nav-item ${activeTab === 'meetings' ? 'active' : ''}`}
+            onClick={() => handleTabClick('meetings')}
+          >
+            <svg className="adm-nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+              <polygon points="23 7 16 12 23 17 23 7"></polygon>
+              <rect x="1" y="5" width="15" height="14" rx="2" ry="2"></rect>
+            </svg>
+            <span className="adm-nav-text">Meetings</span>
+          </button>
+
+          {/* ============================================================== */}
+          {/* CLIENT BUSINESS & BILLING                                      */}
+          {/* ============================================================== */}
+          <div className="adm-nav-label" style={{ marginTop: '10px' }}>Client Operations</div>
+
           <button
             className={`adm-nav-item ${activeTab === 'operations' ? 'active' : ''}`}
             onClick={() => handleTabClick('operations')}
           >
-            <svg
-              className="adm-nav-icon"
-              width="18"
-              height="18"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-            >
+            <svg className="adm-nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
               <rect x="2" y="7" width="20" height="14" rx="2" ry="2"></rect>
               <path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"></path>
             </svg>
-            <span className="adm-nav-text">Operations</span>
+            <span className="adm-nav-text">Operations &amp; CRM</span>
           </button>
         </nav>
 
@@ -571,7 +752,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBackToPublicSi
                 />
               ) : (
                 <div className="adm-user-avatar-initials" title={currentUser.name}>
-                  SM
+                  {userInitials}
                 </div>
               )}
               <div className="adm-user-meta">
@@ -592,7 +773,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBackToPublicSi
               <line x1="19" y1="12" x2="5" y2="12"></line>
               <polyline points="12 19 5 12 12 5"></polyline>
             </svg>
-            Back to Public Site
+            View Live Public Site
           </button>
         </div>
       </aside>
@@ -603,43 +784,24 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBackToPublicSi
         <header className="adm-topbar">
           <div className="adm-breadcrumb">
             <span className="adm-breadcrumb-sec">
-              <svg
-                width="15"
-                height="15"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                 <circle cx="12" cy="12" r="10"></circle>
                 <polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"></polygon>
               </svg>
-              Dashboard
+              {TAB_CONFIG[activeTab].group}
             </span>
             <span>/</span>
             <span className="adm-breadcrumb-cur">{TAB_CONFIG[activeTab].title}</span>
           </div>
 
           <div className="adm-topbar-actions">
-            {/* Notification Bell matching screenshot with live unread indicator */}
             <button
               className="adm-bell-btn"
               title="Notifications"
               aria-label="Notifications"
               onClick={handleOpenNotifications}
             >
-              <svg
-                width="18"
-                height="18"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                 <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path>
                 <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
               </svg>
@@ -658,47 +820,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBackToPublicSi
 
         {/* Tab Body Router */}
         <div className="adm-content-body" ref={contentBodyRef}>
-          {activeTab === 'dashboard' && (
-            <EmptyScreenView
-              title="Dashboard"
-              icon={
-                <svg
-                  width="28"
-                  height="28"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="#055dff"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                >
-                  <rect x="3" y="3" width="7" height="9"></rect>
-                  <rect x="14" y="3" width="7" height="5"></rect>
-                  <rect x="14" y="12" width="7" height="9"></rect>
-                  <rect x="3" y="16" width="7" height="5"></rect>
-                </svg>
-              }
-            />
-          )}
-
-          {activeTab === 'meetings' && (
-            <EmptyScreenView
-              title="Meetings"
-              icon={
-                <svg
-                  width="28"
-                  height="28"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="#055dff"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                >
-                  <circle cx="12" cy="12" r="10"></circle>
-                  <polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"></polygon>
-                </svg>
-              }
+          {isPublicSectionTab(activeTab) && (
+            <PublicPagesManager
+              sectionKey={activeTab}
+              onSwitchSection={(slug) => handleTabClick(slug)}
             />
           )}
 
@@ -713,29 +838,50 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBackToPublicSi
             />
           )}
 
-          {activeTab === 'operations' && (
-            <EmptyScreenView
-              title="Operations"
-              icon={
-                <svg
-                  width="28"
-                  height="28"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="#055dff"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                >
-                  <rect x="2" y="7" width="20" height="14" rx="2" ry="2"></rect>
-                  <path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"></path>
-                </svg>
-              }
+          {activeTab === 'dashboard' && (
+            <HrDashboardView
+              currentUser={currentUser}
+              hrData={hrData}
+              notifications={notifications}
+              onRefreshHr={refreshHrData}
+              onNavigateTab={handleTabClick}
+              onApprovePortalAccess={handleApprove}
+              onRejectPortalAccess={handleReject}
             />
           )}
+
+          {activeTab === 'workforce' && (
+            <WorkforceView hrData={hrData} onRefreshHr={refreshHrData} />
+          )}
+
+          {activeTab === 'attendance' && (
+            <AttendanceView hrData={hrData} onRefreshHr={refreshHrData} />
+          )}
+
+          {activeTab === 'leaves' && (
+            <LeaveView hrData={hrData} onRefreshHr={refreshHrData} />
+          )}
+
+          {activeTab === 'payroll' && (
+            <PayrollView hrData={hrData} onRefreshHr={refreshHrData} />
+          )}
+
+          {activeTab === 'performance' && (
+            <PerformanceHiringView hrData={hrData} onRefreshHr={refreshHrData} />
+          )}
+
+          {activeTab === 'assets' && (
+            <AssetsHelpdeskView hrData={hrData} onRefreshHr={refreshHrData} />
+          )}
+
+          {activeTab === 'meetings' && (
+            <MeetingsView hrData={hrData} onRefreshHr={refreshHrData} />
+          )}
+
+          {activeTab === 'operations' && <OperationsCrmView />}
         </div>
 
-        {/* Floating Theme Toggle (Bottom Right - Matching Screenshot) */}
+        {/* Floating Theme Toggle (Bottom Right) */}
         <button
           onClick={toggleTheme}
           className="adm-floating-theme-btn"
@@ -743,16 +889,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBackToPublicSi
           aria-label={`Switch to ${activeTheme === 'dark' ? 'Light' : 'Dark'} Mode`}
         >
           {activeTheme === 'dark' ? (
-            <svg
-              width="20"
-              height="20"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            >
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <circle cx="12" cy="12" r="5"></circle>
               <line x1="12" y1="1" x2="12" y2="3"></line>
               <line x1="12" y1="21" x2="12" y2="23"></line>
@@ -764,16 +901,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBackToPublicSi
               <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
             </svg>
           ) : (
-            <svg
-              width="19"
-              height="19"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            >
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
             </svg>
           )}
@@ -814,17 +942,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBackToPublicSi
               </button>
             </div>
 
-            {/* Notification Items List */}
             <div className="adm-drawer-content">
               {approvalFeedback && (
-                <div
-                  className={`adm-drawer-feedback ${approvalFeedback.type}`}
-                >
+                <div className={`adm-drawer-feedback ${approvalFeedback.type}`}>
                   {approvalFeedback.type === 'success' ? '✓' : '✕'} {approvalFeedback.msg}
                 </div>
               )}
 
-              {/* Pending Access Requests Section */}
               {notifications.filter((n) => n.type === 'access_request' && n.status === 'pending').length > 0 && (
                 <>
                   <div className="adm-drawer-section-title">
@@ -833,10 +957,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBackToPublicSi
                   {notifications
                     .filter((n) => n.type === 'access_request' && n.status === 'pending')
                     .map((notif) => (
-                      <div
-                        key={notif.id}
-                        className="adm-notif-card pending"
-                      >
+                      <div key={notif.id} className="adm-notif-card pending">
                         <div className="adm-notif-header">
                           <div className="adm-notif-avatar">
                             {notif.avatar ? (
@@ -852,9 +973,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBackToPublicSi
                               {new Date(notif.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} • {notif.source || 'Login Request'}
                             </div>
                           </div>
-                          <span className="adm-notif-badge status-pending">
-                            Pending
-                          </span>
+                          <span className="adm-notif-badge status-pending">Pending</span>
                         </div>
 
                         <div className="adm-notif-actions">
@@ -878,7 +997,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBackToPublicSi
                 </>
               )}
 
-              {/* General Activity & Notifications */}
               {notifications.filter((n) => !(n.type === 'access_request' && n.status === 'pending')).length > 0 && (
                 <>
                   <div
@@ -892,10 +1010,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBackToPublicSi
                   {notifications
                     .filter((n) => !(n.type === 'access_request' && n.status === 'pending'))
                     .map((notif) => (
-                      <div
-                        key={notif.id}
-                        className={`adm-notif-card ${notif.status || 'info'}`}
-                      >
+                      <div key={notif.id} className={`adm-notif-card ${notif.status || 'info'}`}>
                         <div className="adm-notif-header">
                           <div className="adm-notif-avatar">
                             {notif.avatar ? (
@@ -924,13 +1039,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBackToPublicSi
                 </>
               )}
 
-              {/* General Empty State */}
               {notifications.length === 0 && (
                 <div className="adm-drawer-empty">
                   <div className="adm-drawer-empty-icon">✓</div>
                   <div className="adm-drawer-empty-text">No Notifications</div>
                   <div className="adm-drawer-empty-sub">
-                    You're all caught up! System updates, client operations, and portal activity will appear here.
+                    You&apos;re all caught up! System updates, HR approvals, and portal activity will appear here.
                   </div>
                 </div>
               )}
@@ -965,7 +1079,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBackToPublicSi
               Set Your Admin Password
             </h3>
             <p style={{ margin: '0 0 16px', fontSize: '12.5px', color: 'var(--adm-text-muted)', lineHeight: '1.4' }}>
-              Welcome! Since you logged in with Google, please configure an admin password to enable direct email & password login.
+              Welcome! Since you logged in with Google, please configure an admin password to enable direct email &amp; password login.
             </p>
 
             {passwordStatus && (

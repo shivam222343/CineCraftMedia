@@ -1,165 +1,27 @@
 import React, { useState } from 'react';
 import { CinecraftMediaLogo, ArrowRightIcon } from './Icons';
-
-interface EquipmentItem {
-  id: string;
-  title: string;
-  category: 'Cameras' | 'Drones' | 'Lenses' | 'Lighting' | 'Audio' | 'Stabilization';
-  categoryLabel: string;
-  image: string;
-  badge: string;
-  specs: string[];
-  description: string;
-  whatsappMessage: string;
-}
-
-const EQUIPMENTS_DATA: EquipmentItem[] = [
-  {
-    id: 'cinema-cameras',
-    title: 'RED & SONY CINEMA PACKAGES',
-    category: 'Cameras',
-    categoryLabel: 'Cinema Cameras',
-    image: '/media/equipments/camera.webp',
-    badge: '6K Full-Frame RAW',
-    specs: [
-      'Sony FX6 & FX3 Cinema Line',
-      'RED V-Raptor / Komodo-X',
-      'Dual Native ISO Low-Light',
-      '4K 120fps / 16+ Stops DR',
-      'Teradek Wireless Transmitters',
-      'SmallHD High-Bright Monitors',
-    ],
-    description:
-      'Turnkey production-ready cinema camera packages paired with custom V-mount power distribution, wireless video transmission, and follow-focus systems for high-end commercials and narrative films.',
-    whatsappMessage:
-      "Hello Cinecraft Media! I'm interested in inquiring about your Cinema Camera Packages for an upcoming shoot. Could you provide availability and rental rates?",
-  },
-  {
-    id: 'drone-fleet',
-    title: 'CINEMA DRONES & FPV LIFTERS',
-    category: 'Drones',
-    categoryLabel: 'Aerial Drones',
-    image: '/media/equipments/drones.webp',
-    badge: '8K ProRes RAW / DGCA Certified',
-    specs: [
-      'DJI Inspire 3 Full-Frame 8K',
-      'DJI Mavic 3 Cine ProRes',
-      'Custom 6S FPV Cinelifter Rigs',
-      'Dual Master Wheels & Pilots',
-      'RTK Centimeter GPS Precision',
-      '15km O3 Pro Video Transmission',
-    ],
-    description:
-      'High-altitude, licensed aerial cinematography fleet with dual-operator capabilities. Capable of high-speed automotive pursuit, tight fly-throughs, and majestic cinematic landscape coverage.',
-    whatsappMessage:
-      "Hello Cinecraft Media! I'd like to book / inquire about your Cinema Drone Fleet and licensed pilots for an upcoming aerial production.",
-  },
-  {
-    id: 'anamorphic-primes',
-    title: 'ANAMORPHIC & CINE PRIME LENSES',
-    category: 'Lenses',
-    categoryLabel: 'Optics & Lenses',
-    image: '/media/equipments/lenses.jpg',
-    badge: 'T1.5 Ultra-Fast / Anamorphic',
-    specs: [
-      'Cooke & Zeiss Cine Primes',
-      '1.6x / 1.8x Full-Frame Anamorphic',
-      'T1.5 - T2.0 Fast Apertures',
-      'Uniform 95mm Front Diameter',
-      'Organic Flare & Creamy Bokeh',
-      'Standard 0.8 Mod Focus Gears',
-    ],
-    description:
-      'Hand-selected cinema optics that impart character, signature horizontal anamorphic flares, and exquisite roll-off to give every production a timeless silver-screen look.',
-    whatsappMessage:
-      "Hello Cinecraft Media! I'm interested in inquiring about your Cine Prime & Anamorphic Lens packages for our upcoming production.",
-  },
-  {
-    id: 'studio-lighting',
-    title: 'HIGH-OUTPUT LED & STUDIO LIGHTING',
-    category: 'Lighting',
-    categoryLabel: 'Lighting & Grip',
-    image: '/media/equipments/lighting.jpg',
-    badge: '1200W Daylight & Full RGBWW',
-    specs: [
-      'Aputure 1200d Pro & 600c RGBWW',
-      'Nanlite Pavotubes & Skypanels',
-      'Light Dome 150 & Snapgrids',
-      'Heavy-Duty C-Stands & Boom Arms',
-      'Sidus Link Wireless DMX Control',
-      'Flicker-Free High-Speed 1000fps',
-    ],
-    description:
-      'High-CRI studio and location lighting kits designed for cinematic skin tones, daylight simulation, and dynamic RGB color effects on demanding commercial sets.',
-    whatsappMessage:
-      'Hello Cinecraft Media! I would like to inquire about your Cinema Lighting & Grip equipment packages.',
-  },
-  {
-    id: 'field-audio',
-    title: 'MULTI-TRACK FIELD AUDIO & MICS',
-    category: 'Audio',
-    categoryLabel: 'Sound & Audio',
-    image: '/media/equipments/audio.jpg',
-    badge: '32-Bit Float / Broadcast Sound',
-    specs: [
-      'Sound Devices Multi-Track Recorder',
-      'Sennheiser D6000 & G4 Wireless Kits',
-      'Sanken COS-11D Broadcast Lavaliers',
-      'Sennheiser MKH416 Shotgun Mic',
-      'Carbon Fiber Boom Pole & Windjammer',
-      'Ambient Timecode Sync Boxes',
-    ],
-    description:
-      'Zero-clipping location sound gear engineered for crystal-clear dialogue, ambient soundscapes, and flawless multi-camera timecode synchronization.',
-    whatsappMessage:
-      'Hello Cinecraft Media! I would like to inquire about your Professional Audio and Location Sound gear.',
-  },
-  {
-    id: 'stabilizers-rigs',
-    title: '3-AXIS GIMBALS & CAR PURSUIT RIGS',
-    category: 'Stabilization',
-    categoryLabel: 'Stabilization',
-    image: '/media/DSC02230.webp',
-    badge: '30 lbs Payload / Vehicle Mount',
-    specs: [
-      'DJI Ronin 2 Professional Gimbal',
-      'DJI RS3 Pro Combo Kit',
-      'Tilta Hydra Alien Car Mount',
-      'Ready Rig GS Pro with ProArms',
-      'Wireless Force Pro & Joystick',
-      'Vibration Isolator & Speed Rail',
-    ],
-    description:
-      'Heavy-payload motion stabilization for tracking shots, running operators, and high-speed car pursuit filming with zero camera shake.',
-    whatsappMessage:
-      "Hello Cinecraft Media! I'm reaching out regarding your Gimbal Stabilizers and Vehicle Mount rigs for our shoot.",
-  },
-];
-
-const CATEGORIES = [
-  'All',
-  'Cameras',
-  'Drones',
-  'Lenses',
-  'Lighting',
-  'Audio',
-  'Stabilization',
-];
+import { usePublicContent } from '../context/PublicContentContext';
+import { getAssetDisplayUrl } from '../admin/api';
 
 interface EquipmentsPageProps {
   onBackToHome: () => void;
 }
 
 export const EquipmentsPage: React.FC<EquipmentsPageProps> = ({ onBackToHome }) => {
+  const { content } = usePublicContent();
+  const EQUIPMENTS_DATA = content.equipments.items;
+  const CATEGORIES = content.equipments.categories;
   const [activeCategory, setActiveCategory] = useState('All');
 
+  const safeCat = CATEGORIES.includes(activeCategory) ? activeCategory : 'All';
   const filteredEquipments =
-    activeCategory === 'All'
+    safeCat === 'All'
       ? EQUIPMENTS_DATA
-      : EQUIPMENTS_DATA.filter((item) => item.category === activeCategory);
+      : EQUIPMENTS_DATA.filter((item) => item.category === safeCat);
 
   const openWhatsApp = (msg: string) => {
-    const url = `https://wa.me/919370466245?text=${encodeURIComponent(msg)}`;
+    const phone = content.equipments.whatsappNumber || '919370466245';
+    const url = `https://wa.me/${phone}?text=${encodeURIComponent(msg)}`;
     window.open(url, '_blank', 'noopener,noreferrer');
   };
 
@@ -315,7 +177,7 @@ export const EquipmentsPage: React.FC<EquipmentsPageProps> = ({ onBackToHome }) 
               transform: 'rotate(-2deg)',
             }}
           >
-            Production Gear &amp; Rental Fleet
+            {content.equipments.eyebrow}
           </div>
           <h1
             style={{
@@ -329,7 +191,7 @@ export const EquipmentsPage: React.FC<EquipmentsPageProps> = ({ onBackToHome }) 
               marginBottom: '20px',
             }}
           >
-            CINEMA-GRADE EQUIPMENT.
+            {content.equipments.title}
           </h1>
           <p
             style={{
@@ -340,9 +202,7 @@ export const EquipmentsPage: React.FC<EquipmentsPageProps> = ({ onBackToHome }) 
               maxWidth: '680px',
             }}
           >
-            Industry-standard cinema cameras, heavy-lift drones, anamorphic glass, professional field
-            audio, and high-output lighting. Maintained to pristine condition, flight-ready for demanding
-            commercials, festivals, and cinematic productions.
+            {content.equipments.subtitle}
           </p>
         </div>
 
@@ -358,7 +218,7 @@ export const EquipmentsPage: React.FC<EquipmentsPageProps> = ({ onBackToHome }) 
           }}
         >
           {CATEGORIES.map((cat) => {
-            const isSelected = activeCategory === cat;
+            const isSelected = safeCat === cat;
             return (
               <button
                 key={cat}
@@ -452,7 +312,7 @@ export const EquipmentsPage: React.FC<EquipmentsPageProps> = ({ onBackToHome }) 
                 }}
               >
                 <img
-                  src={item.image}
+                  src={getAssetDisplayUrl(item.image)}
                   alt={item.title}
                   style={{
                     width: '100%',
@@ -637,7 +497,7 @@ export const EquipmentsPage: React.FC<EquipmentsPageProps> = ({ onBackToHome }) 
               marginBottom: '6px',
             }}
           >
-            Custom Gear &amp; Crew Packages
+            {content.equipments.bannerEyebrow}
           </div>
           <h2
             className="equipments-consult-title"
@@ -649,7 +509,7 @@ export const EquipmentsPage: React.FC<EquipmentsPageProps> = ({ onBackToHome }) 
               marginBottom: '18px',
             }}
           >
-            NEED SPECIFIC PRODUCTION GEAR OR COMPLETE CREW?
+            {content.equipments.bannerTitle}
           </h2>
           <p
             className="equipments-consult-desc"
@@ -660,8 +520,7 @@ export const EquipmentsPage: React.FC<EquipmentsPageProps> = ({ onBackToHome }) 
               lineHeight: 1.6,
             }}
           >
-            We supply customized equipment kits with licensed operators, DPs, gaffers, and drone pilots
-            tailored specifically to your production budget and schedule.
+            {content.equipments.bannerDescription}
           </p>
 
           <button
@@ -695,7 +554,7 @@ export const EquipmentsPage: React.FC<EquipmentsPageProps> = ({ onBackToHome }) 
               e.currentTarget.style.transform = 'scale(1)';
             }}
           >
-            <span>Book Custom Equipment Package</span>
+            <span>{content.equipments.bannerCtaText}</span>
             <ArrowRightIcon size={16} />
           </button>
         </div>

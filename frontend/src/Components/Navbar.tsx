@@ -1,5 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { CinecraftMediaLogo } from './Icons';
+import { usePublicContent } from '../context/PublicContentContext';
+import { getAssetDisplayUrl } from '../admin/api';
 
 interface NavbarProps {
   onNavigateSection?: (sectionId: string) => void;
@@ -82,6 +84,7 @@ const AnimatedUnderline: React.FC<AnimatedUnderlineProps> = ({
 };
 
 export const Navbar: React.FC<NavbarProps> = ({ onNavigateSection }) => {
+  const { content } = usePublicContent();
   const [scrolled, setScrolled] = useState(false);
   const [activeHover, setActiveHover] = useState<NavKey | null>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -486,40 +489,9 @@ export const Navbar: React.FC<NavbarProps> = ({ onNavigateSection }) => {
                       gap: '12px',
                     }}
                   >
-                    {[
-                      {
-                        title: 'THE VALLEY RUN',
-                        type: 'High-Speed Drag Racing, FPV Drones & Trackside Cinematography',
-                        img: '/media/work/Valley.webp',
-                      },
-                      {
-                        title: 'FAST AND FABULOUS',
-                        type: 'Exotic Supercar Convoy & Lifestyle Festival',
-                        img: '/media/work/fast_and_fabulous.jpg',
-                      },
-                      {
-                        title: 'INDIAN SUPERCROSS RACING LEAGUE',
-                        type: 'International Stadium Supercross Championship',
-                        img: '/media/work/supercross_racing.jpg',
-                      },
-                      {
-                        title: 'DECCAN HILL RUN',
-                        type: 'Western Ghats Mountain Marathon & Hill Sprint',
-                        img: '/media/work/deccan_hill_run.jpg',
-                      },
-                      {
-                        title: 'AUTOMOTIVE COMMERCIALS',
-                        type: 'Brixton Motorcycles & Turtle Wax Studio Commercials',
-                        img: '/media/work/automotive_commercials.jpg',
-                      },
-                      {
-                        title: 'CONCERTS & MUSIC FESTIVALS',
-                        type: 'Hello Seoul • Lollapalooza • Sunburn Kop • Bryan Adams (Goa & Hyd)',
-                        img: '/media/work/Sunburn.webp',
-                      },
-                    ].map((p, i) => (
+                    {content.work.projects.map((p, i) => (
                       <div
-                        key={i}
+                        key={p.id || i}
                         onClick={(e) => handleLinkClick('featured-projects', e)}
                         style={{
                           display: 'flex',
@@ -540,7 +512,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onNavigateSection }) => {
                         }}
                       >
                         <img
-                          src={p.img}
+                          src={getAssetDisplayUrl(p.image)}
                           alt={p.title}
                           style={{
                             width: '58px',
@@ -573,7 +545,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onNavigateSection }) => {
                               lineHeight: 1.35,
                             }}
                           >
-                            {p.type}
+                            {p.category}
                           </div>
                         </div>
                       </div>
@@ -627,14 +599,11 @@ export const Navbar: React.FC<NavbarProps> = ({ onNavigateSection }) => {
                 <div>
                   <div style={{ display: 'flex', flexDirection: 'column', marginBottom: '16px' }}>
                     {[
-                      { name: 'PHOTOGRAPHY', target: 'services-stack', isEquipment: false },
-                      { name: 'VIDEOGRAPHY', target: 'services-stack', isEquipment: false },
-                      { name: 'CINEMATOGRAPHY', target: 'services-stack', isEquipment: false },
-                      { name: 'COMMERCIAL DRONE', target: 'services-stack', isEquipment: false },
-                      { name: 'FPV DRONE PROJECT', target: 'services-stack', isEquipment: false },
-                      { name: 'GRAPHICS DESIGNING', target: 'services-stack', isEquipment: false },
-                      { name: 'ANIMATION', target: 'services-stack', isEquipment: false },
-                      { name: 'VFX AND POST PRODUCTION', target: 'services-stack', isEquipment: false },
+                      ...content.services.items.map((srv) => ({
+                        name: srv.title,
+                        target: 'services-stack',
+                        isEquipment: false,
+                      })),
                       { name: 'EQUIPMENTS ↗', target: 'equipments', isEquipment: true },
                     ].map((s, idx, arr) => (
                       <div
@@ -925,14 +894,11 @@ export const Navbar: React.FC<NavbarProps> = ({ onNavigateSection }) => {
               {servicesAccordionOpen && (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', marginTop: '16px', paddingLeft: '12px' }}>
                   {[
-                    { name: 'Photography', target: 'services-stack', isEquipment: false },
-                    { name: 'Videography', target: 'services-stack', isEquipment: false },
-                    { name: 'Cinematography', target: 'services-stack', isEquipment: false },
-                    { name: 'Commercial Drone', target: 'services-stack', isEquipment: false },
-                    { name: 'FPV Drone Project', target: 'services-stack', isEquipment: false },
-                    { name: 'Graphics Designing', target: 'services-stack', isEquipment: false },
-                    { name: 'Animation', target: 'services-stack', isEquipment: false },
-                    { name: 'VFX & Post Production', target: 'services-stack', isEquipment: false },
+                    ...content.services.items.map((srv) => ({
+                      name: srv.title,
+                      target: 'services-stack',
+                      isEquipment: false,
+                    })),
                     { name: 'Equipments ↗', target: 'equipments', isEquipment: true },
                   ].map((s, idx) => (
                     <div

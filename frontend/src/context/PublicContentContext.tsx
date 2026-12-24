@@ -1,0 +1,766 @@
+import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import { API_BASE, getStoredToken } from '../admin/api';
+
+// =========================================================================
+// Public Website Dynamic CMS Types
+// =========================================================================
+
+export interface HeroSlideItem {
+  id: string;
+  src: string;
+  alt: string;
+}
+
+export interface ServiceCardItem {
+  id: string;
+  title: string;
+  image: string;
+  description: string;
+  deliverables: string[];
+}
+
+export interface WorkProjectItem {
+  id: string;
+  title: string;
+  stencilTitle: string;
+  category: string;
+  image: string;
+  client: string;
+  services: string[];
+  description: string;
+}
+
+export interface AboutValueItem {
+  id: string;
+  title: string;
+  subtitle: string;
+  description: string;
+}
+
+export interface EquipmentPackageItem {
+  id: string;
+  title: string;
+  category: string;
+  categoryLabel: string;
+  image: string;
+  badge: string;
+  specs: string[];
+  description: string;
+  whatsappMessage: string;
+}
+
+export interface PublicLinkItem {
+  id: string;
+  label: string;
+  href: string;
+}
+
+export interface PublicSocialItem {
+  id: string;
+  platform: string;
+  url: string;
+}
+
+export interface PublicSiteContent {
+  hero: {
+    line1: string;
+    scriptWord: string;
+    line3: string;
+    brandPrefix: string;
+    brandSuffix: string;
+    headline: string;
+    eyebrow: string;
+    subheadline: string;
+    ctaText: string;
+    ctaLink: string;
+    secondaryCtaText: string;
+    secondaryCtaLink: string;
+    slides: HeroSlideItem[];
+  };
+  showreel: {
+    videoUrl: string;
+    posterUrl: string;
+    statementStart: string;
+    highlightWord1: string;
+    statementMiddle: string;
+    highlightWord2: string;
+    statementEnd: string;
+  };
+  services: {
+    eyebrow: string;
+    title: string;
+    subtitle: string;
+    ctaText: string;
+    equipmentsBtnText: string;
+    items: ServiceCardItem[];
+  };
+  work: {
+    eyebrow: string;
+    title: string;
+    categories: string[];
+    projects: WorkProjectItem[];
+  };
+  about: {
+    eyebrow: string;
+    title: string;
+    description: string;
+    teamImage: string;
+    badgeTitle: string;
+    badgeDescription: string;
+    bulletPoints: Array<{ title: string; description: string }>;
+    values: AboutValueItem[];
+  };
+  studios: {
+    title: string;
+    subtitle: string;
+    ctaText: string;
+    ctaLink: string;
+    image: string;
+  };
+  equipments: {
+    eyebrow: string;
+    title: string;
+    subtitle: string;
+    bannerEyebrow: string;
+    bannerTitle: string;
+    bannerDescription: string;
+    bannerCtaText: string;
+    whatsappNumber: string;
+    categories: string[];
+    items: EquipmentPackageItem[];
+  };
+  footer: {
+    calloutThumbnail: string;
+    calloutPrefix: string;
+    calloutScript: string;
+    calloutSuffix: string;
+    calloutBtnText: string;
+    whatsappNumber: string;
+    whatsappPrefill: string;
+    tagline: string;
+    locationTitle: string;
+    contactEmail: string;
+    contactPhone: string;
+    address: string;
+    copyrightText: string;
+    quickLinks: PublicLinkItem[];
+    socialLinks: PublicSocialItem[];
+  };
+}
+
+// =========================================================================
+// Default Initial Content (Exact Current Production Website Content)
+// =========================================================================
+
+export const DEFAULT_PUBLIC_SITE_CONTENT: PublicSiteContent = {
+  hero: {
+    line1: 'REAL CRAFT.',
+    scriptWord: 'Real people.',
+    line3: 'REAL RESULTS.',
+    brandPrefix: 'Cine',
+    brandSuffix: 'craft',
+    headline: 'WE CRAFT VISIONARY CINEMATIC EXPERIENCES',
+    eyebrow: 'CineCraft Media & Studios',
+    subheadline:
+      'Next-generation film production, cutting-edge equipment rental, and post-production mastery.',
+    ctaText: 'Explore Projects',
+    ctaLink: '#featured-projects',
+    secondaryCtaText: 'Rent Equipment',
+    secondaryCtaLink: '/equipments',
+    slides: [
+      { id: 'slide-1', src: '/media/VHP07150.webp', alt: 'Cinecraft Media Behind The Scenes' },
+      { id: 'slide-2', src: '/media/IMG_8964.webp', alt: 'Cinecraft Media Cinematic Shoot' },
+      { id: 'slide-3', src: '/media/VHP07326.webp', alt: 'Cinecraft Media Cinematic Shoot' },
+      { id: 'slide-4', src: '/media/DJI_20241130130924_0004_D.webp', alt: 'Cinecraft Media Aerial Production' },
+      { id: 'slide-5', src: '/media/DSC02230.webp', alt: 'Cinecraft Media On-Set Photography' },
+      { id: 'slide-6', src: '/media/VHP07118.webp', alt: 'Cinecraft Media Production Stills' },
+      { id: 'slide-7', src: '/media/VHP07253.webp', alt: 'Cinecraft Media Unit Stills' },
+    ],
+  },
+  showreel: {
+    videoUrl: '/videos/intro.webm',
+    posterUrl:
+      'https://cdn.prod.website-files.com/69e88d0efafb70caf79fbd65/6a20614be7191d93e8cfd0cf_Screenshot%202026-06-03%20at%2017.40.47.avif',
+    statementStart: 'CINECRAFT MEDIA PRODUCES 360° CREATIVE CAMPAIGNS FOR SOME OF THE ',
+    highlightWord1: 'biggest',
+    statementMiddle:
+      ' NAMES IN ENTERTAINMENT. FROM KEY ART TO SOCIAL ASSETS, UNIT PHOTOGRAPHY TO EPKS, WE MAKE SURE EVERY ASSET IS PERFECTLY ALIGNED, CONSISTENTLY ',
+    highlightWord2: 'brilliant',
+    statementEnd: ' AND DELIVERED WITHOUT FUSS.',
+  },
+  services: {
+    eyebrow: 'Our',
+    title: 'SERVICES',
+    subtitle:
+      'From concept through to delivery, we create and produce campaigns that are thoughtful, collaborative, and built to land across every touchpoint.',
+    ctaText: 'All services',
+    equipmentsBtnText: 'Equipments',
+    items: [
+      {
+        id: 'photography',
+        title: 'PHOTOGRAPHY',
+        image: '/media/services/photography.jpg',
+        description:
+          'Capturing defining moments with precision, creative composition, and vivid color fidelity across high-fashion editorials, live concerts, and brand campaigns.',
+        deliverables: [
+          'Fashion & Editorial Stills',
+          'Live Concert & Festival Coverage',
+          'Brand & Commercial Product Shoots',
+          'High-Res Retouched Masters',
+        ],
+      },
+      {
+        id: 'videography',
+        title: 'VIDEOGRAPHY',
+        image: '/media/services/videography.jpg',
+        description:
+          'Dynamic, agile video production for live events, digital campaigns, aftermovies, and brand commercials with seamless handheld and gimbal stabilization.',
+        deliverables: [
+          'Commercial & Aftermovie Coverage',
+          'Multi-Cam Concert Captures',
+          'Gimbal & Motion Tracking',
+          '4K High Bitrate Broadcast Masters',
+        ],
+      },
+      {
+        id: 'cinematography',
+        title: 'CINEMATOGRAPHY',
+        image: '/media/services/cinematography.jpg',
+        description:
+          'Full-spectrum cinema direction, master framing, and dramatic camera movement crafted to bring high-impact visual stories, music videos, and commercial narratives to life.',
+        deliverables: [
+          'High-End Feature & Commercial Shoots',
+          'Anamorphic & Prime Lens Mastery',
+          'Lighting Design & Mood Realization',
+          'Directorial Vision & Storyboards',
+        ],
+      },
+      {
+        id: 'commercial-drone',
+        title: 'COMMERCIAL DRONE',
+        image: '/media/services/commercial_drone.jpg',
+        description:
+          'Licensed high-altitude aerial cinematography, dual-operator cinema drone packages, and precision aerial survey tailored for high-end commercials, films, and industrial showcases.',
+        deliverables: [
+          'DGCA Certified Drone Pilots',
+          'DJI Inspire 3 & Mavic Cine Fleet',
+          'High-Altitude 8K ProRes RAW',
+          'Dual Operator Master Wheels Control',
+        ],
+      },
+      {
+        id: 'fpv-drone-project',
+        title: 'FPV DRONE PROJECT',
+        image: '/media/services/fpv_drone.jpg',
+        description:
+          'Adrenaline-fueled high-speed FPV tracking, cinelifter high-velocity chase sequences, and seamless indoor fly-throughs delivering angles impossible with standard cameras.',
+        deliverables: [
+          'Custom High-Speed Cinelifter Rigs',
+          'Automotive Chase & Action Sports Tracking',
+          'Micro-FPV One-Take Indoor Fly-Throughs',
+          'Ultra-Smooth GyroFlow Stabilization',
+        ],
+      },
+      {
+        id: 'graphics-designing',
+        title: 'GRAPHICS DESIGNING',
+        image: '/media/services/graphics_designing.jpg',
+        description:
+          'Bespoke visual identity systems, theater-grade key-art posters, typography, brand collateral, and high-impact digital marketing assets built to command attention.',
+        deliverables: [
+          'Movie & Show Teaser Key Art',
+          'Typography & Brand Identity Design',
+          'Social Media Campaign Systems',
+          'Large-Format Print & Billboard Assets',
+        ],
+      },
+      {
+        id: 'animation',
+        title: 'ANIMATION',
+        image: '/media/services/animation.jpg',
+        description:
+          'Imaginative 2D and 3D animation, stylized character design, kinetic typography, and motion graphics that explain complex ideas and craft unforgettable narrative worlds.',
+        deliverables: [
+          '3D Character Modeling & Rigging',
+          'Kinetic Motion Typography',
+          '2D/3D Explainer & Product Animations',
+          'Broadcast Package Design & Openers',
+        ],
+      },
+      {
+        id: 'vfx-post-production',
+        title: 'VFX AND POST PRODUCTION',
+        image: '/media/services/vfx_post_production.jpg',
+        description:
+          'Complete post-production finishing including seamless CGI compositing, cleanups, screen replacements, dynamic DaVinci Resolve color grading, and broadcast sound mastering.',
+        deliverables: [
+          'Advanced CGI & Live-Action Compositing',
+          'DaVinci Resolve Color Grading',
+          'Green Screen & Wire Removal Cleanups',
+          'Cinematic Sound Design & 5.1 Mastering',
+        ],
+      },
+    ],
+  },
+  work: {
+    eyebrow: 'Our',
+    title: 'WORK',
+    categories: ['All', 'Automotive', 'Concerts', 'Racing', 'Commercials', 'Drones'],
+    projects: [
+      {
+        id: 'the-valley-run',
+        title: 'THE VALLEY RUN',
+        stencilTitle: 'VALLEY RUN',
+        category: 'High-Speed Drag Racing, FPV Drones & Trackside Cinematography',
+        image: '/media/work/Valley.webp',
+        client: 'The Valley Run Drag Racing',
+        services: ['Automotive', 'Racing', 'Drones'],
+        description:
+          'High-octane drag racing and automotive festival coverage featuring high-speed FPV drone tracking, precision trackside cinema cameras, and viral cinematic aftermovies.',
+      },
+      {
+        id: 'fast-and-fabulous',
+        title: 'FAST AND FABULOUS',
+        stencilTitle: 'FAST & FAB',
+        category: 'Exotic Supercar Convoy & Lifestyle Festival',
+        image: '/media/work/fast_and_fabulous.jpg',
+        client: 'Fast & Fabulous',
+        services: ['Automotive', 'Drones'],
+        description:
+          'Ultra-exclusive supercar rally and lifestyle automotive festival captured with car-to-car rolling rigs, high-altitude drone tracking, and cinematic aftermovies showcasing exotic horsepower.',
+      },
+      {
+        id: 'indian-supercross',
+        title: 'INDIAN SUPERCROSS RACING LEAGUE',
+        stencilTitle: 'ISRL',
+        category: 'International Stadium Supercross Championship',
+        image: '/media/work/supercross_racing.jpg',
+        client: 'Indian Supercross Racing League (ISRL)',
+        services: ['Racing', 'Drones', 'Live Events'],
+        description:
+          "India's premier international stadium supercross dirt bike championship. Massive dirt jumps, floodlit stadium pyrotechnics, and high-speed FPV chasing riders mid-air.",
+      },
+      {
+        id: 'deccan-hill-run',
+        title: 'DECCAN HILL RUN',
+        stencilTitle: 'DECCAN RUN',
+        category: 'Western Ghats Mountain Marathon & Hill Sprint',
+        image: '/media/work/deccan_hill_run.jpg',
+        client: 'Deccan Hill Run',
+        services: ['Racing', 'Drones', 'Live Events'],
+        description:
+          'Iconic mountain marathon winding through the misty ghats of the Western Ghats. Sweeping high-altitude drone perspectives, athlete tracking, and inspirational cinematic recap films.',
+      },
+      {
+        id: 'automotive-commercials',
+        title: 'AUTOMOTIVE COMMERCIALS (BRIXTON & TURTLE WAX)',
+        stencilTitle: 'COMMERCIALS',
+        category: 'Brixton Motorcycles & Turtle Wax Studio Commercials',
+        image: '/media/work/automotive_commercials.jpg',
+        client: 'Brixton Motorcycles & Turtle Wax',
+        services: ['Commercials', 'Automotive'],
+        description:
+          'Bespoke brand commercial campaigns for Brixton Motorcycles and Turtle Wax detailing. Precision studio lighting, dynamic rolling shots, macro liquid physics, and theatrical color grading.',
+      },
+      {
+        id: 'concerts',
+        title: 'CONCERTS & MUSIC FESTIVALS',
+        stencilTitle: 'CONCERTS',
+        category: 'Hello Seoul • Lollapalooza • Sunburn Kop • Bryan Adams (Goa & Hyd)',
+        image: '/media/work/Sunburn.webp',
+        client: 'Global Concert Tours & Festival Promoters',
+        services: ['Concerts', 'Live Events', 'Drones'],
+        description:
+          'Mega-scale live concert coverage across Asia and India: Bryan Adams India Tour (Goa & Hyderabad), Lollapalooza Mumbai, Sunburn Festival, and Hello Seoul K-Pop Festival. Multi-cam broadcast, drone fly-overs, and electrifying aftermovies.',
+      },
+    ],
+  },
+  about: {
+    eyebrow: 'About our ethos',
+    title: 'Real craft. Real people.',
+    description:
+      'From humble beginnings to a full-service creative powerhouse, Cinecraft Media is a nimble 360° agency with the ability to work across the whole campaign, or to focus on specific deliverables.',
+    teamImage: '/media/Group.webp',
+    badgeTitle: 'ONE TEAM. FROM DAY ONE.',
+    badgeDescription:
+      'Embedded alongside directors, producers, and showrunners on the world’s biggest titles.',
+    bulletPoints: [
+      { title: 'Cinema Rigging', description: 'Custom vehicles, technocranes, and cable cams.' },
+      { title: 'Elite Optics', description: 'Anamorphic, master primes, and cine glass.' },
+      { title: 'Color Pipeline', description: 'DaVinci Resolve ACES calibrated workflow.' },
+    ],
+    values: [
+      {
+        id: 'why',
+        title: 'Why Cinecraft',
+        subtitle: 'From a single deliverable to 360°',
+        description:
+          'Whether we’re handling a single part of your campaign or the full 360°, we bring the expertise to make it work as one coherent whole. No friction between departments, no mismatched aesthetics—just unified creative execution.',
+      },
+      {
+        id: 'collaborative',
+        title: 'We’re collaborative',
+        subtitle: 'Championing talent everywhere',
+        description:
+          'We invest in people. We back the teams and creatives we work with, championing talent wherever we find it and embracing ideas, no matter how wild. We believe the best work happens when everyone in the room has a voice.',
+      },
+      {
+        id: 'honest',
+        title: 'We’re upfront & honest',
+        subtitle: 'Clear, transparent communication',
+        description:
+          'Having sat on the client side, we understand the value of transparency. Expect honest quotes, straightforward conversations, and an uncompromising focus on delivering actual value in everything we create.',
+      },
+      {
+        id: 'passion',
+        title: 'We love what we do',
+        subtitle: 'Energy counts on every shoot',
+        description:
+          'Energy counts. We bring a positive and enthusiastic presence to every shoot, taking pride in the safe, creative, and inspiring environments we create for cast, directors, and crew alike.',
+      },
+    ],
+  },
+  studios: {
+    title: 'Campaigns, events and content for brands and creatives that want to shape culture.',
+    subtitle:
+      'Through Cinecraft Studios, we bring the same relentless production craft and creative agility to commercial campaigns, music drops, and high-profile brand activations. Built around collaboration, executed by masters.',
+    ctaText: 'Explore Cinecraft Studios',
+    ctaLink: '#studios',
+    image: 'media/IMG_9917.JPG.webp',
+  },
+  equipments: {
+    eyebrow: 'Production Gear & Rental Fleet',
+    title: 'CINEMA-GRADE EQUIPMENT.',
+    subtitle:
+      'Industry-standard cinema cameras, heavy-lift drones, anamorphic glass, professional field audio, and high-output lighting. Maintained to pristine condition, flight-ready for demanding commercials, festivals, and cinematic productions.',
+    bannerEyebrow: 'Custom Gear & Crew Packages',
+    bannerTitle: 'NEED SPECIFIC PRODUCTION GEAR OR COMPLETE CREW?',
+    bannerDescription:
+      'We supply customized equipment kits with licensed operators, DPs, gaffers, and drone pilots tailored specifically to your production budget and schedule.',
+    bannerCtaText: 'Book Custom Equipment Package',
+    whatsappNumber: '919370466245',
+    categories: ['All', 'Cameras', 'Drones', 'Lenses', 'Lighting', 'Audio', 'Stabilization'],
+    items: [
+      {
+        id: 'cinema-cameras',
+        title: 'RED & SONY CINEMA PACKAGES',
+        category: 'Cameras',
+        categoryLabel: 'Cinema Cameras',
+        image: '/media/equipments/camera.webp',
+        badge: '6K Full-Frame RAW',
+        specs: [
+          'Sony FX6 & FX3 Cinema Line',
+          'RED V-Raptor / Komodo-X',
+          'Dual Native ISO Low-Light',
+          '4K 120fps / 16+ Stops DR',
+          'Teradek Wireless Transmitters',
+          'SmallHD High-Bright Monitors',
+        ],
+        description:
+          'Turnkey production-ready cinema camera packages paired with custom V-mount power distribution, wireless video transmission, and follow-focus systems for high-end commercials and narrative films.',
+        whatsappMessage:
+          "Hello Cinecraft Media! I'm interested in inquiring about your Cinema Camera Packages for an upcoming shoot. Could you provide availability and rental rates?",
+      },
+      {
+        id: 'drone-fleet',
+        title: 'CINEMA DRONES & FPV LIFTERS',
+        category: 'Drones',
+        categoryLabel: 'Aerial Drones',
+        image: '/media/equipments/drones.webp',
+        badge: '8K ProRes RAW / DGCA Certified',
+        specs: [
+          'DJI Inspire 3 Full-Frame 8K',
+          'DJI Mavic 3 Cine ProRes',
+          'Custom 6S FPV Cinelifter Rigs',
+          'Dual Master Wheels & Pilots',
+          'RTK Centimeter GPS Precision',
+          '15km O3 Pro Video Transmission',
+        ],
+        description:
+          'High-altitude, licensed aerial cinematography fleet with dual-operator capabilities. Capable of high-speed automotive pursuit, tight fly-throughs, and majestic cinematic landscape coverage.',
+        whatsappMessage:
+          "Hello Cinecraft Media! I'd like to book / inquire about your Cinema Drone Fleet and licensed pilots for an upcoming aerial production.",
+      },
+      {
+        id: 'anamorphic-primes',
+        title: 'ANAMORPHIC & CINE PRIME LENSES',
+        category: 'Lenses',
+        categoryLabel: 'Optics & Lenses',
+        image: '/media/equipments/lenses.jpg',
+        badge: 'T1.5 Ultra-Fast / Anamorphic',
+        specs: [
+          'Cooke & Zeiss Cine Primes',
+          '1.6x / 1.8x Full-Frame Anamorphic',
+          'T1.5 - T2.0 Fast Apertures',
+          'Uniform 95mm Front Diameter',
+          'Organic Flare & Creamy Bokeh',
+          'Standard 0.8 Mod Focus Gears',
+        ],
+        description:
+          'Hand-selected cinema optics that impart character, signature horizontal anamorphic flares, and exquisite roll-off to give every production a timeless silver-screen look.',
+        whatsappMessage:
+          "Hello Cinecraft Media! I'm interested in inquiring about your Cine Prime & Anamorphic Lens packages for our upcoming production.",
+      },
+      {
+        id: 'studio-lighting',
+        title: 'HIGH-OUTPUT LED & STUDIO LIGHTING',
+        category: 'Lighting',
+        categoryLabel: 'Lighting & Grip',
+        image: '/media/equipments/lighting.jpg',
+        badge: '1200W Daylight & Full RGBWW',
+        specs: [
+          'Aputure 1200d Pro & 600c RGBWW',
+          'Nanlite Pavotubes & Skypanels',
+          'Light Dome 150 & Snapgrids',
+          'Heavy-Duty C-Stands & Boom Arms',
+          'Sidus Link Wireless DMX Control',
+          'Flicker-Free High-Speed 1000fps',
+        ],
+        description:
+          'High-CRI studio and location lighting kits designed for cinematic skin tones, daylight simulation, and dynamic RGB color effects on demanding commercial sets.',
+        whatsappMessage:
+          'Hello Cinecraft Media! I would like to inquire about your Cinema Lighting & Grip equipment packages.',
+      },
+      {
+        id: 'field-audio',
+        title: 'MULTI-TRACK FIELD AUDIO & MICS',
+        category: 'Audio',
+        categoryLabel: 'Sound & Audio',
+        image: '/media/equipments/audio.jpg',
+        badge: '32-Bit Float / Broadcast Sound',
+        specs: [
+          'Sound Devices Multi-Track Recorder',
+          'Sennheiser D6000 & G4 Wireless Kits',
+          'Sanken COS-11D Broadcast Lavaliers',
+          'Sennheiser MKH416 Shotgun Mic',
+          'Carbon Fiber Boom Pole & Windjammer',
+          'Ambient Timecode Sync Boxes',
+        ],
+        description:
+          'Zero-clipping location sound gear engineered for crystal-clear dialogue, ambient soundscapes, and flawless multi-camera timecode synchronization.',
+        whatsappMessage:
+          'Hello Cinecraft Media! I would like to inquire about your Professional Audio and Location Sound gear.',
+      },
+      {
+        id: 'stabilizers-rigs',
+        title: '3-AXIS GIMBALS & CAR PURSUIT RIGS',
+        category: 'Stabilization',
+        categoryLabel: 'Stabilization',
+        image: '/media/DSC02230.webp',
+        badge: '30 lbs Payload / Vehicle Mount',
+        specs: [
+          'DJI Ronin 2 Professional Gimbal',
+          'DJI RS3 Pro Combo Kit',
+          'Tilta Hydra Alien Car Mount',
+          'Ready Rig GS Pro with ProArms',
+          'Wireless Force Pro & Joystick',
+          'Vibration Isolator & Speed Rail',
+        ],
+        description:
+          'Heavy-payload motion stabilization for tracking shots, running operators, and high-speed car pursuit filming with zero camera shake.',
+        whatsappMessage:
+          "Hello Cinecraft Media! I'm reaching out regarding your Gimbal Stabilizers and Vehicle Mount rigs for our shoot.",
+      },
+    ],
+  },
+  footer: {
+    calloutThumbnail: '/media/Group.webp',
+    calloutPrefix: 'GOT A PRODUCTION COMING UP? LET’S DO SOMETHING ',
+    calloutScript: 'great',
+    calloutSuffix: ' TOGETHER.',
+    calloutBtnText: 'Get in touch',
+    whatsappNumber: '919370466245',
+    whatsappPrefill:
+      'Hello Cinecraft Media! I would like to get in touch and discuss an upcoming project with you.',
+    tagline:
+      '360° creative agency for TV & entertainment. Key art, social campaigns, EPKs & unit photography. One team, from day one.',
+    locationTitle: 'Kolhapur',
+    contactEmail: 'hello@cinecraftmedia.com',
+    contactPhone: '+91 93704 66245',
+    address: 'Kolhapur, Maharashtra, India',
+    copyrightText: 'All rights reserved',
+    quickLinks: [
+      { id: 'ql-1', label: 'Work & Portfolio', href: '#featured-projects' },
+      { id: 'ql-2', label: 'Services', href: '#services-stack' },
+      { id: 'ql-3', label: 'Why Cinecraft', href: '#why-lxl' },
+      { id: 'ql-4', label: 'Cinecraft Studios', href: '#studios' },
+    ],
+    socialLinks: [
+      { id: 'soc-1', platform: 'Instagram', url: 'https://instagram.com' },
+      { id: 'soc-2', platform: 'LinkedIn', url: 'https://linkedin.com' },
+    ],
+  },
+};
+
+const CONTENT_STORAGE_KEY = 'ccm_public_site_content_v1';
+
+// Deep merge persisted partial CMS sections with full structured defaults
+export const mergePublicContent = (raw: any): PublicSiteContent => {
+  if (!raw || typeof raw !== 'object') return DEFAULT_PUBLIC_SITE_CONTENT;
+  const d = DEFAULT_PUBLIC_SITE_CONTENT;
+  return {
+    hero: {
+      ...d.hero,
+      ...(raw.hero || {}),
+      slides: Array.isArray(raw.hero?.slides) && raw.hero.slides.length > 0 ? raw.hero.slides : d.hero.slides,
+    },
+    showreel: {
+      ...d.showreel,
+      ...(raw.showreel || {}),
+    },
+    services: {
+      ...d.services,
+      ...(raw.services || {}),
+      items: Array.isArray(raw.services?.items) ? raw.services.items : d.services.items,
+    },
+    work: {
+      ...d.work,
+      ...(raw.work || {}),
+      categories:
+        Array.isArray(raw.work?.categories) && raw.work.categories.length > 0
+          ? raw.work.categories
+          : d.work.categories,
+      projects: Array.isArray(raw.work?.projects) ? raw.work.projects : d.work.projects,
+    },
+    about: {
+      ...d.about,
+      ...(raw.about || {}),
+      bulletPoints: Array.isArray(raw.about?.bulletPoints) ? raw.about.bulletPoints : d.about.bulletPoints,
+      values: Array.isArray(raw.about?.values) ? raw.about.values : d.about.values,
+    },
+    studios: {
+      ...d.studios,
+      ...(raw.studios || {}),
+    },
+    equipments: {
+      ...d.equipments,
+      ...(raw.equipments || {}),
+      categories:
+        Array.isArray(raw.equipments?.categories) && raw.equipments.categories.length > 0
+          ? raw.equipments.categories
+          : d.equipments.categories,
+      items: Array.isArray(raw.equipments?.items) ? raw.equipments.items : d.equipments.items,
+    },
+    footer: {
+      ...d.footer,
+      ...(raw.footer || {}),
+      quickLinks: Array.isArray(raw.footer?.quickLinks) ? raw.footer.quickLinks : d.footer.quickLinks,
+      socialLinks: Array.isArray(raw.footer?.socialLinks) ? raw.footer.socialLinks : d.footer.socialLinks,
+    },
+  };
+};
+
+interface PublicContentContextType {
+  content: PublicSiteContent;
+  updateContent: (nextContent: PublicSiteContent, persistRemote?: boolean) => Promise<{ isLive: boolean }>;
+  resetContentToDefaults: () => Promise<void>;
+}
+
+const PublicContentContext = createContext<PublicContentContextType | undefined>(undefined);
+
+export const PublicContentProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const [content, setContent] = useState<PublicSiteContent>(() => {
+    if (typeof window !== 'undefined') {
+      try {
+        const cached = localStorage.getItem(CONTENT_STORAGE_KEY);
+        if (cached) {
+          return mergePublicContent(JSON.parse(cached));
+        }
+      } catch {}
+    }
+    return DEFAULT_PUBLIC_SITE_CONTENT;
+  });
+
+  // Load remote CMS content on mount & sync across browser tabs
+  useEffect(() => {
+    let mounted = true;
+    async function loadRemote() {
+      try {
+        const res = await fetch(`${API_BASE}/v1/content`);
+        if (res.ok) {
+          const json = await res.json();
+          const remoteSections = json?.data?.sections || json?.sections;
+          // Only override defaults if remote actually has rich configured keys (avoid clobbering defaults with sparse fallback)
+          if (mounted && remoteSections && (remoteSections.work || remoteSections.equipments || remoteSections.hero?.slides)) {
+            const merged = mergePublicContent(remoteSections);
+            setContent(merged);
+            localStorage.setItem(CONTENT_STORAGE_KEY, JSON.stringify(merged));
+          }
+        }
+      } catch {}
+    }
+    loadRemote();
+
+    const handleCustomEvent = (e: Event) => {
+      const ce = e as CustomEvent<PublicSiteContent>;
+      if (ce.detail) {
+        setContent(mergePublicContent(ce.detail));
+      }
+    };
+
+    const handleStorage = (e: StorageEvent) => {
+      if (e.key === CONTENT_STORAGE_KEY && e.newValue) {
+        try {
+          setContent(mergePublicContent(JSON.parse(e.newValue)));
+        } catch {}
+      }
+    };
+
+    window.addEventListener('ccm_public_content_updated', handleCustomEvent);
+    window.addEventListener('storage', handleStorage);
+    return () => {
+      mounted = false;
+      window.removeEventListener('ccm_public_content_updated', handleCustomEvent);
+      window.removeEventListener('storage', handleStorage);
+    };
+  }, []);
+
+  const updateContent = useCallback(async (nextContent: PublicSiteContent, persistRemote = true) => {
+    const merged = mergePublicContent(nextContent);
+    setContent(merged);
+    try {
+      localStorage.setItem(CONTENT_STORAGE_KEY, JSON.stringify(merged));
+      window.dispatchEvent(new CustomEvent('ccm_public_content_updated', { detail: merged }));
+    } catch {}
+
+    if (persistRemote) {
+      try {
+        const token = getStoredToken();
+        const res = await fetch(`${API_BASE}/admin/cms/content`, {
+          method: 'PUT',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          },
+          body: JSON.stringify({ sections: merged }),
+        });
+        if (res.ok) {
+          return { isLive: true };
+        }
+      } catch {}
+    }
+    return { isLive: false };
+  }, []);
+
+  const resetContentToDefaults = useCallback(async () => {
+    await updateContent(DEFAULT_PUBLIC_SITE_CONTENT, true);
+  }, [updateContent]);
+
+  return (
+    <PublicContentContext.Provider value={{ content, updateContent, resetContentToDefaults }}>
+      {children}
+    </PublicContentContext.Provider>
+  );
+};
+
+export const usePublicContent = (): PublicContentContextType => {
+  const ctx = useContext(PublicContentContext);
+  if (!ctx) {
+    return {
+      content: DEFAULT_PUBLIC_SITE_CONTENT,
+      updateContent: async () => ({ isLive: false }),
+      resetContentToDefaults: async () => {},
+    };
+  }
+  return ctx;
+};

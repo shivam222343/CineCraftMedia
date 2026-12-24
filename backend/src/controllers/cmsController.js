@@ -297,6 +297,7 @@ export const updateContent = async (req, res) => {
               ? settings.sections.toObject()
               : settings.sections || {};
           settings.sections = { ...currentSections, ...sectionsUpdate };
+          settings.markModified('sections');
           if (userId) {
             settings.updatedBy = userId;
           }

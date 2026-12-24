@@ -56,115 +56,16 @@ const siteSettingsSchema = new mongoose.Schema(
       },
     },
 
-    // Dynamic Text & Copy by Page / Section
+    // Flexible Dynamic Sections Data (Supports Hero slides, Showreel, Services cards, Work projects, About ethos, Studios, Equipments fleet, Footer)
     sections: {
-      hero: {
-        headline: {
-          type: String,
-          default: 'WE CRAFT VISIONARY CINEMATIC EXPERIENCES',
-        },
-        eyebrow: {
-          type: String,
-          default: 'CineCraft Media & Studios',
-        },
-        subheadline: {
-          type: String,
-          default: 'Next-generation film production, cutting-edge equipment rental, and post-production mastery.',
-        },
-        ctaText: {
-          type: String,
-          default: 'Explore Projects',
-        },
-        ctaLink: {
-          type: String,
-          default: '#featured-projects',
-        },
-        secondaryCtaText: {
-          type: String,
-          default: 'Rent Equipment',
-        },
-        secondaryCtaLink: {
-          type: String,
-          default: '/equipments',
-        },
-      },
-      about: {
-        eyebrow: {
-          type: String,
-          default: 'Why CineCraft',
-        },
-        title: {
-          type: String,
-          default: 'Where Visionary Stories Meet Relentless Craftsmanship',
-        },
-        description: {
-          type: String,
-          default: 'From high-octane commercial productions to award-winning cinematic features, we empower creators with state-of-the-art camera systems, precision optics, and bespoke soundstages.',
-        },
-        bulletPoints: [
-          {
-            title: String,
-            description: String,
-          },
-        ],
-      },
-      services: {
-        title: {
-          type: String,
-          default: 'Production Verticals',
-        },
-        subtitle: {
-          type: String,
-          default: 'End-to-end cinematic solutions tailored for high-profile productions.',
-        },
-      },
-      studios: {
-        title: {
-          type: String,
-          default: 'Cinecraft Studios',
-        },
-        subtitle: {
-          type: String,
-          default: 'Acoustically treated soundstages, virtual production volume, and full grip packages.',
-        },
-        ctaText: {
-          type: String,
-          default: 'Book Studio Space',
-        },
-      },
-      footer: {
-        tagline: {
-          type: String,
-          default: 'Pioneering Cinematic Excellence Worldwide.',
-        },
-        contactEmail: {
-          type: String,
-          default: 'contact@cinecraftmedia.com',
-        },
-        contactPhone: {
-          type: String,
-          default: '+1 (555) 019-2834',
-        },
-        address: {
-          type: String,
-          default: '742 Evergreen Studio Complex, Los Angeles, CA 90028',
-        },
-        copyrightText: {
-          type: String,
-          default: '© 2026 CineCraft Media. All rights reserved.',
-        },
-        socialLinks: [
-          {
-            platform: String,
-            url: String,
-          },
-        ],
-      },
+      type: mongoose.Schema.Types.Mixed,
+      default: {},
     },
 
     // Dynamic Asset & Image Management
     assets: [
       {
+        id: String,
         section: {
           type: String,
           required: true,
@@ -204,6 +105,7 @@ const siteSettingsSchema = new mongoose.Schema(
   },
   {
     timestamps: true,
+    minimize: false,
   }
 );
 

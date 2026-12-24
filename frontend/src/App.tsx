@@ -13,6 +13,7 @@ import { WhatsAppButton } from './Components/WhatsAppButton';
 import { EquipmentsPage } from './Components/EquipmentsPage';
 import { AdminDashboard } from './admin/AdminDashboard';
 import { ThemeProvider, useTheme } from './context/ThemeContext';
+import { PublicContentProvider } from './context/PublicContentContext';
 import { ThemeToggle } from './Components/ThemeToggle';
 import { NotFoundPage } from './Components/NotFoundPage';
 
@@ -241,7 +242,9 @@ function AppContent() {
 function App() {
   return (
     <ThemeProvider>
-      <AppContent />
+      <PublicContentProvider>
+        <AppContent />
+      </PublicContentProvider>
     </ThemeProvider>
   );
 }

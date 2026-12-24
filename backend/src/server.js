@@ -20,6 +20,7 @@ import leadRoutes from './routes/leadRoutes.js';
 import invoiceRoutes from './routes/invoiceRoutes.js';
 import analyticsRoutes from './routes/analyticsRoutes.js';
 import notificationRoutes from './routes/notificationRoutes.js';
+import hrmsRoutes from './routes/hrmsRoutes.js';
 
 dotenv.config();
 
@@ -95,6 +96,7 @@ app.use('/api', leadRoutes);
 app.use('/api', invoiceRoutes);
 app.use('/api', analyticsRoutes);
 app.use('/api/admin', notificationRoutes);
+app.use('/api', hrmsRoutes);
 
 // Global Error Handler
 app.use((err, req, res, next) => {

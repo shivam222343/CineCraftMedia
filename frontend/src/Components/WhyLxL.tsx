@@ -1,37 +1,10 @@
 import React, { useState } from 'react';
-
-const VALUES = [
-  {
-    id: 'why',
-    title: 'Why Cinecraft',
-    subtitle: 'From a single deliverable to 360°',
-    description:
-      'Whether we’re handling a single part of your campaign or the full 360°, we bring the expertise to make it work as one coherent whole. No friction between departments, no mismatched aesthetics—just unified creative execution.',
-  },
-  {
-    id: 'collaborative',
-    title: 'We’re collaborative',
-    subtitle: 'Championing talent everywhere',
-    description:
-      'We invest in people. We back the teams and creatives we work with, championing talent wherever we find it and embracing ideas, no matter how wild. We believe the best work happens when everyone in the room has a voice.',
-  },
-  {
-    id: 'honest',
-    title: 'We’re upfront & honest',
-    subtitle: 'Clear, transparent communication',
-    description:
-      'Having sat on the client side, we understand the value of transparency. Expect honest quotes, straightforward conversations, and an uncompromising focus on delivering actual value in everything we create.',
-  },
-  {
-    id: 'passion',
-    title: 'We love what we do',
-    subtitle: 'Energy counts on every shoot',
-    description:
-      'Energy counts. We bring a positive and enthusiastic presence to every shoot, taking pride in the safe, creative, and inspiring environments we create for cast, directors, and crew alike.',
-  },
-];
+import { usePublicContent } from '../context/PublicContentContext';
+import { getAssetDisplayUrl } from '../admin/api';
 
 export const WhyLxL: React.FC = () => {
+  const { content } = usePublicContent();
+  const VALUES = content.about.values;
   const [activeTab, setActiveTab] = useState(0);
 
   return (
@@ -66,7 +39,7 @@ export const WhyLxL: React.FC = () => {
               marginBottom: '4px',
             }}
           >
-            About our ethos
+            {content.about.eyebrow}
           </div>
           <h2
             style={{
@@ -79,7 +52,7 @@ export const WhyLxL: React.FC = () => {
               marginBottom: '20px',
             }}
           >
-            Real craft. Real people.
+            {content.about.title}
           </h2>
           <p
             style={{
@@ -90,7 +63,7 @@ export const WhyLxL: React.FC = () => {
               maxWidth: '480px',
             }}
           >
-            From humble beginnings to a full-service creative powerhouse, Cinecraft Media is a nimble 360° agency with the ability to work across the whole campaign, or to focus on specific deliverables.
+            {content.about.description}
           </p>
 
           {/* Accordion Cards */}
@@ -182,7 +155,7 @@ export const WhyLxL: React.FC = () => {
             }}
           >
             <img
-              src="/media/Group.webp"
+              src={getAssetDisplayUrl(content.about.teamImage)}
               alt="Cinecraft Media Team"
               style={{
                 width: '100%',
@@ -217,13 +190,13 @@ export const WhyLxL: React.FC = () => {
                   marginBottom: '4px',
                 }}
               >
-                ONE TEAM. FROM DAY ONE.
+                {content.about.badgeTitle}
               </div>
               <div
                 className="why-team-overlay-desc"
                 style={{ fontSize: '13px', lineHeight: 1.5, opacity: 0.95 }}
               >
-                Embedded alongside directors, producers, and showrunners on the world’s biggest titles.
+                {content.about.badgeDescription}
               </div>
             </div>
           </div>

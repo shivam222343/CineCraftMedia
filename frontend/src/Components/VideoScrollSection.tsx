@@ -1,6 +1,9 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { usePublicContent } from '../context/PublicContentContext';
+import { getAssetDisplayUrl } from '../admin/api';
 
 export const VideoScrollSection: React.FC = () => {
+  const { content } = usePublicContent();
   const containerRef = useRef<HTMLDivElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const [scrollProgress, setScrollProgress] = useState(0);
@@ -324,8 +327,8 @@ export const VideoScrollSection: React.FC = () => {
           {/* Showreel Video */}
           <video
             ref={videoRef}
-            src="/videos/intro.webm"
-            poster="https://cdn.prod.website-files.com/69e88d0efafb70caf79fbd65/6a20614be7191d93e8cfd0cf_Screenshot%202026-06-03%20at%2017.40.47.avif"
+            src={getAssetDisplayUrl(content.showreel.videoUrl)}
+            poster={getAssetDisplayUrl(content.showreel.posterUrl)}
             autoPlay
             loop
             muted
@@ -397,7 +400,7 @@ export const VideoScrollSection: React.FC = () => {
               }}
               className="video-statement-title"
             >
-              CINECRAFT MEDIA PRODUCES 360° CREATIVE CAMPAIGNS FOR SOME OF THE{' '}
+              {content.showreel.statementStart}
               <span
                 style={{
                   fontFamily: 'var(--font-script)',
@@ -412,10 +415,9 @@ export const VideoScrollSection: React.FC = () => {
                   textShadow: '0 0 35px rgba(255, 81, 33, 0.45)',
                 }}
               >
-                biggest
-              </span>{' '}
-              NAMES IN ENTERTAINMENT. FROM KEY ART TO SOCIAL ASSETS, UNIT PHOTOGRAPHY TO EPKS, WE MAKE SURE EVERY
-              ASSET IS PERFECTLY ALIGNED, CONSISTENTLY{' '}
+                {content.showreel.highlightWord1}
+              </span>
+              {content.showreel.statementMiddle}
               <span
                 style={{
                   fontFamily: 'var(--font-script)',
@@ -430,9 +432,9 @@ export const VideoScrollSection: React.FC = () => {
                   textShadow: '0 0 35px rgba(255, 81, 33, 0.45)',
                 }}
               >
-                brilliant
-              </span>{' '}
-              AND DELIVERED WITHOUT FUSS.
+                {content.showreel.highlightWord2}
+              </span>
+              {content.showreel.statementEnd}
             </h2>
 
             {/* Sound Status & Toggle Control */}

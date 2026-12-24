@@ -1,0 +1,1090 @@
+import mongoose from 'mongoose';
+import { getIsMongoConnected } from '../config/db.js';
+import { INITIAL_HR_DATA } from '../services/hrmsSeed.js';
+import {
+  HrEmployee,
+  HrAttendance,
+  HrShift,
+  HrLeaveRequest,
+  HrLeavePolicy,
+  HrHoliday,
+  HrPayrollRun,
+  HrExpenseClaim,
+  HrGoal,
+  HrAppraisal,
+  HrJobRequisition,
+  HrCandidate,
+  HrAsset,
+  HrTicket,
+  HrAnnouncement,
+  HrMeeting,
+  HrPolicy,
+} from '../models/HrmsModels.js';
+
+// Deep clone in-memory store for failover / instant responsiveness
+const memoryHr = JSON.parse(JSON.stringify(INITIAL_HR_DATA));
+let seedChecked = false;
+
+const idFilter = (id) => {
+  if (mongoose.Types.ObjectId.isValid(id)) {
+    return { $or: [{ id }, { _id: id }] };
+  }
+  return { id };
+};
+
+const ensureSeeded = async () => {
+  if (!getIsMongoConnected() || seedChecked) return;
+  seedChecked = true;
+  try {
+    const count = await HrEmployee.countDocuments();
+    if (count === 0) {
+      await Promise.all([
+        HrShift.insertMany(INITIAL_HR_DATA.shifts).catch(() => {}),
+        HrEmployee.insertMany(INITIAL_HR_DATA.employees).catch(() => {}),
+        HrAttendance.insertMany(INITIAL_HR_DATA.attendance).catch(() => {}),
+        HrLeavePolicy.insertMany(INITIAL_HR_DATA.leavePolicies).catch(() => {}),
+        HrLeaveRequest.insertMany(INITIAL_HR_DATA.leaves).catch(() => {}),
+        HrHoliday.insertMany(INITIAL_HR_DATA.holidays).catch(() => {}),
+        HrPayrollRun.insertMany(INITIAL_HR_DATA.payrollRuns).catch(() => {}),
+        HrExpenseClaim.insertMany(INITIAL_HR_DATA.expenses).catch(() => {}),
+        HrGoal.insertMany(INITIAL_HR_DATA.goals).catch(() => {}),
+        HrAppraisal.insertMany(INITIAL_HR_DATA.appraisals).catch(() => {}),
+        HrJobRequisition.insertMany(INITIAL_HR_DATA.jobs).catch(() => {}),
+        HrCandidate.insertMany(INITIAL_HR_DATA.candidates).catch(() => {}),
+        HrAsset.insertMany(INITIAL_HR_DATA.assets).catch(() => {}),
+        HrTicket.insertMany(INITIAL_HR_DATA.tickets).catch(() => {}),
+        HrAnnouncement.insertMany(INITIAL_HR_DATA.announcements).catch(() => {}),
+        HrMeeting.insertMany(INITIAL_HR_DATA.meetings).catch(() => {}),
+        HrPolicy.insertMany(INITIAL_HR_DATA.policies).catch(() => {}),
+      ]);
+      console.log('[HRMS] Seeded initial HROne enterprise dataset into MongoDB.');
+    }
+  } catch (err) {
+    console.warn('[HRMS Seed Warning]', err.message);
+  }
+};
+
+// Helper to query MongoDB or fallback cleanly to memory
+const listCollection = async (Model, memKey, sortObj = { createdAt: -1 }) => {
+  if (getIsMongoConnected()) {
+    try {
+      await ensureSeeded();
+      const rows = await Model.find().sort(sortObj).lean();
+      return rows.map((r) => ({ ...r, id: r.id || r._id?.toString() }));
+    } catch (err) {
+      console.warn(`[HRMS DB Warning] list ${memKey}:`, err.message);
+    }
+  }
+  return memoryHr[memKey];
+};
+
+// Helper: Calculate Salary Structure from Annual CTC
+const buildSalaryFromCtc = (annualCtc) => {
+  const ctc = Number(annualCtc) || 1200000;
+  const monthlyGross = Math.round(ctc / 12);
+  const basicMonthly = Math.round(monthlyGross * 0.5);
+  const hraMonthly = Math.round(monthlyGross * 0.25);
+  const specialAllowance = Math.max(0, monthlyGross - basicMonthly - hraMonthly);
+  const pfDeduction = 1800;
+  const professionalTax = 200;
+  const tdsMonthly = ctc > 1500000 ? Math.round(monthlyGross * 0.1) : ctc > 900000 ? Math.round(monthlyGross * 0.05) : 0;
+  return { annualCtc: ctc, basicMonthly, hraMonthly, specialAllowance, pfDeduction, professionalTax, tdsMonthly };
+};
+
+// =========================================================================
+// 1. OVERVIEW SNAPSHOT
+// =========================================================================
+export const getHrOverview = async (req, res) => {
+  try {
+    const [
+      employees,
+      attendance,
+      shifts,
+      leaves,
+      leavePolicies,
+      holidays,
+      payrollRuns,
+      expenses,
+      goals,
+      appraisals,
+      jobs,
+      candidates,
+      assets,
+      tickets,
+      announcements,
+      meetings,
+      policies,
+    ] = await Promise.all([
+      listCollection(HrEmployee, 'employees', { employeeCode: 1 }),
+      listCollection(HrAttendance, 'attendance', { date: -1 }),
+      listCollection(HrShift, 'shifts', { name: 1 }),
+      listCollection(HrLeaveRequest, 'leaves', { createdAt: -1 }),
+      listCollection(HrLeavePolicy, 'leavePolicies', { name: 1 }),
+      listCollection(HrHoliday, 'holidays', { date: 1 }),
+      listCollection(HrPayrollRun, 'payrollRuns', { year: -1, month: -1 }),
+      listCollection(HrExpenseClaim, 'expenses', { createdAt: -1 }),
+      listCollection(HrGoal, 'goals', { createdAt: -1 }),
+      listCollection(HrAppraisal, 'appraisals', { createdAt: -1 }),
+      listCollection(HrJobRequisition, 'jobs', { createdAt: -1 }),
+      listCollection(HrCandidate, 'candidates', { createdAt: -1 }),
+      listCollection(HrAsset, 'assets', { assetTag: 1 }),
+      listCollection(HrTicket, 'tickets', { createdAt: -1 }),
+      listCollection(HrAnnouncement, 'announcements', { pinned: -1, createdAt: -1 }),
+      listCollection(HrMeeting, 'meetings', { date: 1 }),
+      listCollection(HrPolicy, 'policies', { title: 1 }),
+    ]);
+
+    return res.json({
+      success: true,
+      data: {
+        employees,
+        attendance,
+        shifts,
+        leaves,
+        leavePolicies,
+        holidays,
+        payrollRuns,
+        expenses,
+        goals,
+        appraisals,
+        jobs,
+        candidates,
+        assets,
+        tickets,
+        announcements,
+        meetings,
+        policies,
+      },
+    });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+// =========================================================================
+// 2. WORKFORCE / EMPLOYEE MANAGEMENT
+// =========================================================================
+export const getEmployees = async (req, res) => {
+  const employees = await listCollection(HrEmployee, 'employees', { employeeCode: 1 });
+  res.json({ success: true, data: employees });
+};
+
+export const createEmployee = async (req, res) => {
+  try {
+    const body = req.body || {};
+    const firstName = (body.firstName || 'New').trim();
+    const lastName = (body.lastName || '').trim();
+    const fullName = body.fullName || `${firstName} ${lastName}`.trim();
+    const empId = `emp-${Date.now()}`;
+    const currentEmps = await listCollection(HrEmployee, 'employees');
+    const nextNum = currentEmps.length + 1;
+    const employeeCode = body.employeeCode || `CCM-${String(nextNum).padStart(3, '0')}`;
+    const salaryStructure = body.salaryStructure?.basicMonthly
+      ? body.salaryStructure
+      : buildSalaryFromCtc(body.annualCtc || body.salaryStructure?.annualCtc || 1200000);
+
+    const newEmployee = {
+      id: empId,
+      employeeCode,
+      firstName,
+      lastName,
+      fullName,
+      email: (body.email || `${firstName.toLowerCase()}.${Date.now()}@cinecraftmedia.com`).toLowerCase(),
+      phone: body.phone || '+91 98000 00000',
+      department: body.department || 'Production',
+      designation: body.designation || 'Associate Specialist',
+      reportingManagerId: body.reportingManagerId || 'emp-101',
+      reportingManagerName: body.reportingManagerName || 'Aarav Mehta',
+      workLocation: body.workLocation || 'Mumbai Studio HQ',
+      employmentType: body.employmentType || 'Full-Time',
+      status: body.status || 'Probation',
+      dateOfJoining: body.dateOfJoining || new Date().toISOString().split('T')[0],
+      dob: body.dob || '1996-05-15',
+      gender: body.gender || 'Prefer not to say',
+      shiftId: body.shiftId || 'shift-general',
+      shiftName: body.shiftName || 'Studio General Shift',
+      avatarColor: body.avatarColor || '#ff5121',
+      bankDetails: body.bankDetails || {
+        bankName: 'HDFC Bank',
+        accountNumber: '',
+        ifsc: '',
+        pan: '',
+        uan: '',
+      },
+      salaryStructure,
+      leaveBalances: body.leaveBalances || { casual: 12, sick: 10, earned: 15, compOff: 0 },
+      onboardingChecklist: [
+        { id: 'ob-1', label: 'Signed Employment Contract & NDA', completed: true },
+        { id: 'ob-2', label: 'PAN, Aadhaar & Bank KYC Verification', completed: false },
+        { id: 'ob-3', label: 'Studio Access Card & Biometric Setup', completed: false },
+        { id: 'ob-4', label: 'IT Workstation / Production Gear Issued', completed: false },
+      ],
+      documents: [
+        {
+          id: `doc-${Date.now()}`,
+          name: 'Offer Letter Generated',
+          docType: 'PDF',
+          status: 'Verified',
+          uploadedAt: new Date().toISOString().split('T')[0],
+        },
+      ],
+      separation: { clearanceStatus: 'None' },
+    };
+
+    if (getIsMongoConnected()) {
+      try {
+        await HrEmployee.create(newEmployee);
+      } catch (dbErr) {
+        console.warn('[HRMS DB Create Employee]', dbErr.message);
+      }
+    }
+    memoryHr.employees.push(newEmployee);
+
+    return res.status(201).json({ success: true, data: newEmployee });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+export const updateEmployee = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const updates = req.body || {};
+    if (updates.firstName || updates.lastName) {
+      updates.fullName = `${updates.firstName || ''} ${updates.lastName || ''}`.trim();
+    }
+    if (updates.annualCtc) {
+      updates.salaryStructure = buildSalaryFromCtc(updates.annualCtc);
+    }
+
+    let updated = null;
+    if (getIsMongoConnected()) {
+      try {
+        updated = await HrEmployee.findOneAndUpdate(idFilter(id), { $set: updates }, { new: true }).lean();
+      } catch (dbErr) {
+        console.warn('[HRMS DB Update Employee]', dbErr.message);
+      }
+    }
+
+    const idx = memoryHr.employees.findIndex((e) => e.id === id || e._id === id);
+    if (idx !== -1) {
+      memoryHr.employees[idx] = { ...memoryHr.employees[idx], ...updates };
+      if (!updated) updated = memoryHr.employees[idx];
+    }
+
+    return res.json({ success: true, data: updated || { id, ...updates } });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+export const updateEmployeeLifecycle = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { action, payload = {} } = req.body || {};
+
+    let emp = memoryHr.employees.find((e) => e.id === id || e._id === id);
+    if (getIsMongoConnected()) {
+      const dbEmp = await HrEmployee.findOne(idFilter(id)).lean();
+      if (dbEmp) emp = dbEmp;
+    }
+
+    if (!emp) {
+      return res.status(404).json({ success: false, message: 'Employee not found' });
+    }
+
+    let patch = {};
+    if (action === 'confirm_probation') {
+      patch = { status: 'Active' };
+    } else if (action === 'promote') {
+      const newCtc = payload.annualCtc || emp.salaryStructure?.annualCtc || 1200000;
+      patch = {
+        designation: payload.designation || emp.designation,
+        department: payload.department || emp.department,
+        salaryStructure: buildSalaryFromCtc(newCtc),
+      };
+    } else if (action === 'initiate_separation') {
+      patch = {
+        status: 'Notice Period',
+        separation: {
+          reason: payload.reason || 'Voluntary Resignation',
+          resignationDate: payload.resignationDate || new Date().toISOString().split('T')[0],
+          lastWorkingDay: payload.lastWorkingDay || '',
+          clearanceStatus: 'In Progress',
+        },
+      };
+    } else if (action === 'complete_separation') {
+      patch = {
+        status: 'Separated',
+        separation: {
+          ...(emp.separation || {}),
+          clearanceStatus: 'Cleared',
+        },
+      };
+    } else if (action === 'toggle_checklist' && payload.itemId) {
+      const updatedList = (emp.onboardingChecklist || []).map((item) =>
+        item.id === payload.itemId ? { ...item, completed: !item.completed } : item
+      );
+      patch = { onboardingChecklist: updatedList };
+    }
+
+    if (getIsMongoConnected()) {
+      await HrEmployee.findOneAndUpdate(idFilter(id), { $set: patch }, { new: true }).catch(() => {});
+    }
+    const idx = memoryHr.employees.findIndex((e) => e.id === id || e._id === id);
+    if (idx !== -1) {
+      memoryHr.employees[idx] = { ...memoryHr.employees[idx], ...patch };
+    }
+
+    return res.json({ success: true, data: { ...emp, ...patch } });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+export const deleteEmployee = async (req, res) => {
+  try {
+    const { id } = req.params;
+    if (getIsMongoConnected()) {
+      await HrEmployee.findOneAndDelete(idFilter(id)).catch(() => {});
+    }
+    memoryHr.employees = memoryHr.employees.filter((e) => e.id !== id && e._id !== id);
+    return res.json({ success: true, deletedId: id });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+// =========================================================================
+// 3. ATTENDANCE & SHIFTS
+// =========================================================================
+export const getAttendance = async (req, res) => {
+  const rows = await listCollection(HrAttendance, 'attendance', { date: -1 });
+  res.json({ success: true, data: rows });
+};
+
+export const markOrClockAttendance = async (req, res) => {
+  try {
+    const { employeeId, employeeName, employeeCode, department, date, status, clockIn, clockOut, location, shiftName } =
+      req.body || {};
+    const targetDate = date || new Date().toISOString().split('T')[0];
+    const attId = `att-${employeeId}-${targetDate}`;
+
+    let workHours = 0;
+    if (clockIn && clockOut) {
+      workHours = 8.5;
+    } else if (clockIn) {
+      workHours = 1.0;
+    }
+
+    const record = {
+      id: attId,
+      employeeId,
+      employeeName: employeeName || 'Employee',
+      employeeCode: employeeCode || '',
+      department: department || '',
+      date: targetDate,
+      clockIn: clockIn || new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      clockOut: clockOut || '',
+      workHours,
+      status: status || 'Present',
+      location: location || 'Web Check-In',
+      shiftName: shiftName || 'Studio General Shift',
+    };
+
+    if (getIsMongoConnected()) {
+      try {
+        await HrAttendance.findOneAndUpdate(
+          { employeeId, date: targetDate },
+          { $set: record },
+          { upsert: true, new: true }
+        );
+      } catch (dbErr) {
+        console.warn('[HRMS DB Attendance]', dbErr.message);
+      }
+    }
+
+    const idx = memoryHr.attendance.findIndex((a) => a.employeeId === employeeId && a.date === targetDate);
+    if (idx !== -1) {
+      memoryHr.attendance[idx] = { ...memoryHr.attendance[idx], ...record };
+    } else {
+      memoryHr.attendance.unshift(record);
+    }
+
+    return res.json({ success: true, data: record });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+export const handleRegularizationDecision = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { decision } = req.body || {}; // 'Approved' | 'Rejected'
+
+    let rec = memoryHr.attendance.find((a) => a.id === id || a._id === id);
+    if (getIsMongoConnected()) {
+      const dbRec = await HrAttendance.findOne(idFilter(id)).lean();
+      if (dbRec) rec = dbRec;
+    }
+    if (!rec) return res.status(404).json({ success: false, message: 'Attendance record not found' });
+
+    const patch =
+      decision === 'Approved'
+        ? {
+            status: 'Regularized',
+            clockIn: rec.regularizationRequest?.requestedClockIn || '09:30 AM',
+            clockOut: rec.regularizationRequest?.requestedClockOut || '06:30 PM',
+            workHours: 9.0,
+            'regularizationRequest.status': 'Approved',
+          }
+        : {
+            'regularizationRequest.status': 'Rejected',
+          };
+
+    if (getIsMongoConnected()) {
+      await HrAttendance.findOneAndUpdate(idFilter(id), { $set: patch }).catch(() => {});
+    }
+
+    const idx = memoryHr.attendance.findIndex((a) => a.id === id || a._id === id);
+    if (idx !== -1) {
+      memoryHr.attendance[idx] = {
+        ...memoryHr.attendance[idx],
+        ...(decision === 'Approved'
+          ? {
+              status: 'Regularized',
+              clockIn: rec.regularizationRequest?.requestedClockIn || '09:30 AM',
+              clockOut: rec.regularizationRequest?.requestedClockOut || '06:30 PM',
+              workHours: 9.0,
+            }
+          : {}),
+        regularizationRequest: {
+          ...(memoryHr.attendance[idx].regularizationRequest || {}),
+          status: decision,
+        },
+      };
+    }
+
+    return res.json({ success: true, decision });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+export const createShift = async (req, res) => {
+  try {
+    const body = req.body || {};
+    const newShift = {
+      id: `shift-${Date.now()}`,
+      name: body.name || 'Custom Studio Shift',
+      code: (body.code || 'CSS').toUpperCase(),
+      startTime: body.startTime || '10:00',
+      endTime: body.endTime || '19:00',
+      graceMinutes: Number(body.graceMinutes) || 15,
+      minHours: Number(body.minHours) || 8.5,
+      weekOffs: body.weekOffs || ['Sunday'],
+      isNightShift: Boolean(body.isNightShift),
+    };
+    if (getIsMongoConnected()) {
+      await HrShift.create(newShift).catch(() => {});
+    }
+    memoryHr.shifts.push(newShift);
+    return res.status(201).json({ success: true, data: newShift });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+// =========================================================================
+// 4. LEAVE & HOLIDAY MANAGEMENT
+// =========================================================================
+export const createLeaveRequest = async (req, res) => {
+  try {
+    const body = req.body || {};
+    const newLeave = {
+      id: `lv-${Date.now()}`,
+      employeeId: body.employeeId,
+      employeeName: body.employeeName,
+      employeeCode: body.employeeCode || '',
+      department: body.department || '',
+      leaveType: body.leaveType || 'Casual Leave',
+      fromDate: body.fromDate,
+      toDate: body.toDate || body.fromDate,
+      days: Number(body.days) || 1,
+      isHalfDay: Boolean(body.isHalfDay),
+      reason: body.reason || 'Personal leave',
+      status: body.status || 'Pending',
+      appliedOn: new Date().toISOString().split('T')[0],
+      reviewedBy: '',
+      reviewerRemark: '',
+    };
+
+    if (getIsMongoConnected()) {
+      await HrLeaveRequest.create(newLeave).catch(() => {});
+    }
+    memoryHr.leaves.unshift(newLeave);
+    return res.status(201).json({ success: true, data: newLeave });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+export const updateLeaveStatus = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { status, reviewerRemark = '', reviewedBy = 'HR Admin' } = req.body || {};
+
+    let leave = memoryHr.leaves.find((l) => l.id === id || l._id === id);
+    if (getIsMongoConnected()) {
+      const dbL = await HrLeaveRequest.findOne(idFilter(id)).lean();
+      if (dbL) leave = dbL;
+    }
+    if (!leave) return res.status(404).json({ success: false, message: 'Leave request not found' });
+
+    if (getIsMongoConnected()) {
+      await HrLeaveRequest.findOneAndUpdate(idFilter(id), {
+        $set: { status, reviewerRemark, reviewedBy },
+      }).catch(() => {});
+    }
+
+    const lIdx = memoryHr.leaves.findIndex((l) => l.id === id || l._id === id);
+    if (lIdx !== -1) {
+      memoryHr.leaves[lIdx] = { ...memoryHr.leaves[lIdx], status, reviewerRemark, reviewedBy };
+    }
+
+    // Deduct leave balance if newly approved
+    if (status === 'Approved' && leave.status !== 'Approved') {
+      const keyMap = {
+        'Casual Leave': 'casual',
+        'Sick Leave': 'sick',
+        'Earned Leave': 'earned',
+        'Comp-Off': 'compOff',
+      };
+      const balKey = keyMap[leave.leaveType];
+      if (balKey) {
+        const empIdx = memoryHr.employees.findIndex((e) => e.id === leave.employeeId);
+        if (empIdx !== -1 && memoryHr.employees[empIdx].leaveBalances) {
+          memoryHr.employees[empIdx].leaveBalances[balKey] = Math.max(
+            0,
+            (memoryHr.employees[empIdx].leaveBalances[balKey] || 0) - (leave.days || 1)
+          );
+          if (getIsMongoConnected()) {
+            await HrEmployee.findOneAndUpdate(idFilter(leave.employeeId), {
+              $set: { leaveBalances: memoryHr.employees[empIdx].leaveBalances },
+            }).catch(() => {});
+          }
+        }
+      }
+    }
+
+    return res.json({ success: true, data: { ...leave, status, reviewerRemark, reviewedBy } });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+export const createHoliday = async (req, res) => {
+  try {
+    const body = req.body || {};
+    const newHol = {
+      id: `hol-${Date.now()}`,
+      name: body.name,
+      date: body.date,
+      type: body.type || 'Studio Holiday',
+      locations: body.locations || 'All Locations',
+      description: body.description || '',
+    };
+    if (getIsMongoConnected()) {
+      await HrHoliday.create(newHol).catch(() => {});
+    }
+    memoryHr.holidays.push(newHol);
+    return res.status(201).json({ success: true, data: newHol });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+export const deleteHoliday = async (req, res) => {
+  const { id } = req.params;
+  if (getIsMongoConnected()) {
+    await HrHoliday.findOneAndDelete(idFilter(id)).catch(() => {});
+  }
+  memoryHr.holidays = memoryHr.holidays.filter((h) => h.id !== id && h._id !== id);
+  res.json({ success: true, deletedId: id });
+};
+
+// =========================================================================
+// 5. PAYROLL & EXPENSES
+// =========================================================================
+export const runMonthlyPayroll = async (req, res) => {
+  try {
+    const { month = new Date().getMonth() + 1, year = new Date().getFullYear(), bonusMap = {} } = req.body || {};
+    const monthNames = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+    const label = `${monthNames[Number(month) - 1] || 'Current'} ${year}`;
+
+    const employees = await listCollection(HrEmployee, 'employees');
+    const expenses = await listCollection(HrExpenseClaim, 'expenses');
+    const attendance = await listCollection(HrAttendance, 'attendance');
+
+    const activeEmps = employees.filter((e) => e.status !== 'Separated');
+    let totalGross = 0;
+    let totalDeductions = 0;
+    let totalNetPay = 0;
+
+    const entries = activeEmps.map((emp) => {
+      const s = emp.salaryStructure || buildSalaryFromCtc(1200000);
+      const empAbsences = attendance.filter((a) => a.employeeId === emp.id && a.status === 'Absent').length;
+      const lopDays = empAbsences;
+      const payableDays = Math.max(0, 30 - lopDays);
+      const dailyRate = Math.round((s.basicMonthly + s.hraMonthly + s.specialAllowance) / 30);
+      const lopDeduction = lopDays * dailyRate;
+
+      const empBonus = Number(bonusMap[emp.id]) || 0;
+      const reimbursement = expenses
+        .filter((x) => x.employeeId === emp.id && x.status === 'Approved')
+        .reduce((acc, x) => acc + (x.amount || 0), 0);
+
+      const grossEarnings = s.basicMonthly + s.hraMonthly + s.specialAllowance + empBonus + reimbursement;
+      const empDed = (s.pfDeduction || 1800) + (s.professionalTax || 200) + (s.tdsMonthly || 0) + lopDeduction;
+      const netPay = Math.max(0, grossEarnings - empDed);
+
+      totalGross += grossEarnings;
+      totalDeductions += empDed;
+      totalNetPay += netPay;
+
+      return {
+        employeeId: emp.id,
+        employeeCode: emp.employeeCode,
+        employeeName: emp.fullName,
+        department: emp.department,
+        designation: emp.designation,
+        payableDays,
+        lopDays,
+        basic: s.basicMonthly,
+        hra: s.hraMonthly,
+        specialAllowance: s.specialAllowance,
+        bonus: empBonus,
+        reimbursement,
+        grossEarnings,
+        pf: s.pfDeduction || 1800,
+        pt: s.professionalTax || 200,
+        tds: s.tdsMonthly || 0,
+        lopDeduction,
+        totalDeductions: empDed,
+        netPay,
+        bankAccount: emp.bankDetails?.accountNumber ? `${emp.bankDetails.bankName} •••• ${emp.bankDetails.accountNumber.slice(-4)}` : 'Bank Transfer',
+        pan: emp.bankDetails?.pan || 'PENDING',
+        status: 'Processed',
+      };
+    });
+
+    const runId = `pay-${year}-${String(month).padStart(2, '0')}-${Date.now()}`;
+    const newRun = {
+      id: runId,
+      month: Number(month),
+      year: Number(year),
+      label,
+      status: 'Processed',
+      processedAt: new Date().toISOString(),
+      totalGross,
+      totalDeductions,
+      totalNetPay,
+      employeeCount: entries.length,
+      entries,
+    };
+
+    if (getIsMongoConnected()) {
+      await HrPayrollRun.create(newRun).catch(() => {});
+    }
+    memoryHr.payrollRuns.unshift(newRun);
+
+    return res.status(201).json({ success: true, data: newRun });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+export const updatePayrollStatus = async (req, res) => {
+  const { id } = req.params;
+  const { status } = req.body || {};
+  if (getIsMongoConnected()) {
+    await HrPayrollRun.findOneAndUpdate(idFilter(id), { $set: { status } }).catch(() => {});
+  }
+  const idx = memoryHr.payrollRuns.findIndex((p) => p.id === id || p._id === id);
+  if (idx !== -1) {
+    memoryHr.payrollRuns[idx].status = status;
+    if (status === 'Paid') {
+      memoryHr.payrollRuns[idx].entries = memoryHr.payrollRuns[idx].entries.map((e) => ({ ...e, status: 'Paid' }));
+    }
+  }
+  res.json({ success: true, status });
+};
+
+export const createExpenseClaim = async (req, res) => {
+  const body = req.body || {};
+  const newExp = {
+    id: `exp-${Date.now()}`,
+    employeeId: body.employeeId,
+    employeeName: body.employeeName,
+    department: body.department || '',
+    title: body.title,
+    category: body.category || 'Travel & Shoot',
+    amount: Number(body.amount) || 0,
+    currency: 'INR',
+    expenseDate: body.expenseDate || new Date().toISOString().split('T')[0],
+    receiptRef: body.receiptRef || `REC-${Math.floor(1000 + Math.random() * 9000)}`,
+    description: body.description || '',
+    status: 'Pending',
+    reviewerNote: '',
+  };
+  if (getIsMongoConnected()) {
+    await HrExpenseClaim.create(newExp).catch(() => {});
+  }
+  memoryHr.expenses.unshift(newExp);
+  res.status(201).json({ success: true, data: newExp });
+};
+
+export const updateExpenseStatus = async (req, res) => {
+  const { id } = req.params;
+  const { status, reviewerNote = '' } = req.body || {};
+  if (getIsMongoConnected()) {
+    await HrExpenseClaim.findOneAndUpdate(idFilter(id), { $set: { status, reviewerNote } }).catch(() => {});
+  }
+  const idx = memoryHr.expenses.findIndex((e) => e.id === id || e._id === id);
+  if (idx !== -1) {
+    memoryHr.expenses[idx].status = status;
+    memoryHr.expenses[idx].reviewerNote = reviewerNote;
+  }
+  res.json({ success: true, status });
+};
+
+// =========================================================================
+// 6. PERFORMANCE (OKRs & APPRAISALS) & RECRUITMENT (ATS)
+// =========================================================================
+export const createGoal = async (req, res) => {
+  const body = req.body || {};
+  const newGoal = {
+    id: `goal-${Date.now()}`,
+    employeeId: body.employeeId,
+    employeeName: body.employeeName,
+    department: body.department || '',
+    title: body.title,
+    category: body.category || 'OKR',
+    targetMetric: body.targetMetric || '100% Target',
+    weightage: Number(body.weightage) || 25,
+    progress: Number(body.progress) || 0,
+    dueDate: body.dueDate || '2026-12-31',
+    status: body.status || 'On Track',
+    cycle: body.cycle || 'Q4 2026',
+  };
+  if (getIsMongoConnected()) {
+    await HrGoal.create(newGoal).catch(() => {});
+  }
+  memoryHr.goals.unshift(newGoal);
+  res.status(201).json({ success: true, data: newGoal });
+};
+
+export const updateGoal = async (req, res) => {
+  const { id } = req.params;
+  const updates = req.body || {};
+  if (Number(updates.progress) >= 100) {
+    updates.status = 'Completed';
+  }
+  if (getIsMongoConnected()) {
+    await HrGoal.findOneAndUpdate(idFilter(id), { $set: updates }).catch(() => {});
+  }
+  const idx = memoryHr.goals.findIndex((g) => g.id === id || g._id === id);
+  if (idx !== -1) {
+    memoryHr.goals[idx] = { ...memoryHr.goals[idx], ...updates };
+  }
+  res.json({ success: true, data: updates });
+};
+
+export const updateAppraisal = async (req, res) => {
+  const { id } = req.params;
+  const updates = req.body || {};
+  if (getIsMongoConnected()) {
+    await HrAppraisal.findOneAndUpdate(idFilter(id), { $set: updates }).catch(() => {});
+  }
+  const idx = memoryHr.appraisals.findIndex((a) => a.id === id || a._id === id);
+  if (idx !== -1) {
+    memoryHr.appraisals[idx] = { ...memoryHr.appraisals[idx], ...updates };
+  }
+  res.json({ success: true, data: updates });
+};
+
+export const createJobRequisition = async (req, res) => {
+  const body = req.body || {};
+  const newJob = {
+    id: `job-${Date.now()}`,
+    jobCode: `REQ-CCM-${Math.floor(100 + Math.random() * 900)}`,
+    title: body.title,
+    department: body.department || 'Production',
+    location: body.location || 'Mumbai Studio HQ',
+    employmentType: body.employmentType || 'Full-Time',
+    openings: Number(body.openings) || 1,
+    salaryRange: body.salaryRange || '₹10L - ₹16L PA',
+    priority: body.priority || 'High',
+    hiringManager: body.hiringManager || 'Aarav Mehta',
+    status: 'Open',
+  };
+  if (getIsMongoConnected()) {
+    await HrJobRequisition.create(newJob).catch(() => {});
+  }
+  memoryHr.jobs.unshift(newJob);
+  res.status(201).json({ success: true, data: newJob });
+};
+
+export const createCandidate = async (req, res) => {
+  const body = req.body || {};
+  const newCand = {
+    id: `cand-${Date.now()}`,
+    jobId: body.jobId,
+    jobTitle: body.jobTitle,
+    name: body.name,
+    email: body.email,
+    phone: body.phone || '',
+    experienceYears: Number(body.experienceYears) || 2,
+    currentCompany: body.currentCompany || '',
+    expectedCtc: Number(body.expectedCtc) || 1200000,
+    noticePeriodDays: Number(body.noticePeriodDays) || 30,
+    portfolioUrl: body.portfolioUrl || '',
+    stage: body.stage || 'Applied',
+    rating: Number(body.rating) || 4,
+    interviewer: body.interviewer || 'HR Panel',
+    interviewDate: body.interviewDate || '',
+    notes: body.notes || '',
+    appliedAt: new Date().toISOString().split('T')[0],
+  };
+  if (getIsMongoConnected()) {
+    await HrCandidate.create(newCand).catch(() => {});
+  }
+  memoryHr.candidates.unshift(newCand);
+  res.status(201).json({ success: true, data: newCand });
+};
+
+export const updateCandidateStage = async (req, res) => {
+  const { id } = req.params;
+  const updates = req.body || {};
+  if (getIsMongoConnected()) {
+    await HrCandidate.findOneAndUpdate(idFilter(id), { $set: updates }).catch(() => {});
+  }
+  const idx = memoryHr.candidates.findIndex((c) => c.id === id || c._id === id);
+  if (idx !== -1) {
+    memoryHr.candidates[idx] = { ...memoryHr.candidates[idx], ...updates };
+  }
+  res.json({ success: true, data: updates });
+};
+
+export const convertCandidateToEmployee = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const cand = memoryHr.candidates.find((c) => c.id === id || c._id === id);
+    if (!cand) return res.status(404).json({ success: false, message: 'Candidate not found' });
+
+    const parts = cand.name.trim().split(' ');
+    const firstName = parts[0] || 'New';
+    const lastName = parts.slice(1).join(' ');
+    const job = memoryHr.jobs.find((j) => j.id === cand.jobId);
+
+    req.body = {
+      firstName,
+      lastName,
+      fullName: cand.name,
+      email: cand.email,
+      phone: cand.phone,
+      department: job?.department || 'Production',
+      designation: cand.jobTitle,
+      workLocation: job?.location || 'Mumbai Studio HQ',
+      employmentType: job?.employmentType || 'Full-Time',
+      status: 'Probation',
+      annualCtc: cand.expectedCtc || 1200000,
+    };
+
+    // Mark candidate Hired
+    cand.stage = 'Hired';
+    if (getIsMongoConnected()) {
+      await HrCandidate.findOneAndUpdate(idFilter(id), { $set: { stage: 'Hired' } }).catch(() => {});
+    }
+
+    return createEmployee(req, res);
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+// =========================================================================
+// 7. ASSETS, HELPDESK, POLICIES, ENGAGEMENT & MEETINGS
+// =========================================================================
+export const createAsset = async (req, res) => {
+  const body = req.body || {};
+  const newAsset = {
+    id: `ast-${Date.now()}`,
+    assetTag: body.assetTag || `CCM-AST-${Math.floor(100 + Math.random() * 900)}`,
+    name: body.name,
+    category: body.category || 'Laptop',
+    serialNumber: body.serialNumber || '',
+    purchaseDate: body.purchaseDate || new Date().toISOString().split('T')[0],
+    value: Number(body.value) || 0,
+    assignedToId: body.assignedToId || '',
+    assignedToName: body.assignedToName || '',
+    department: body.department || 'IT Inventory',
+    condition: body.condition || 'New',
+    status: body.assignedToId ? 'Assigned' : 'Available',
+  };
+  if (getIsMongoConnected()) {
+    await HrAsset.create(newAsset).catch(() => {});
+  }
+  memoryHr.assets.unshift(newAsset);
+  res.status(201).json({ success: true, data: newAsset });
+};
+
+export const assignOrReturnAsset = async (req, res) => {
+  const { id } = req.params;
+  const { assignedToId = '', assignedToName = '', status, condition } = req.body || {};
+  const nextStatus = status || (assignedToId ? 'Assigned' : 'Available');
+  const patch = { assignedToId, assignedToName, status: nextStatus, ...(condition ? { condition } : {}) };
+
+  if (getIsMongoConnected()) {
+    await HrAsset.findOneAndUpdate(idFilter(id), { $set: patch }).catch(() => {});
+  }
+  const idx = memoryHr.assets.findIndex((a) => a.id === id || a._id === id);
+  if (idx !== -1) {
+    memoryHr.assets[idx] = { ...memoryHr.assets[idx], ...patch };
+  }
+  res.json({ success: true, data: patch });
+};
+
+export const createTicket = async (req, res) => {
+  const body = req.body || {};
+  const newTicket = {
+    id: `tkt-${Date.now()}`,
+    ticketNumber: `HD-2026-${Math.floor(200 + Math.random() * 800)}`,
+    employeeId: body.employeeId || 'emp-101',
+    employeeName: body.employeeName || 'Team Member',
+    department: body.department || 'Production',
+    category: body.category || 'IT & Hardware',
+    subject: body.subject,
+    description: body.description || '',
+    priority: body.priority || 'Medium',
+    status: 'Open',
+    assignedTo: body.assignedTo || 'HR & IT Desk',
+    resolutionNote: '',
+  };
+  if (getIsMongoConnected()) {
+    await HrTicket.create(newTicket).catch(() => {});
+  }
+  memoryHr.tickets.unshift(newTicket);
+  res.status(201).json({ success: true, data: newTicket });
+};
+
+export const updateTicket = async (req, res) => {
+  const { id } = req.params;
+  const updates = req.body || {};
+  if (getIsMongoConnected()) {
+    await HrTicket.findOneAndUpdate(idFilter(id), { $set: updates }).catch(() => {});
+  }
+  const idx = memoryHr.tickets.findIndex((t) => t.id === id || t._id === id);
+  if (idx !== -1) {
+    memoryHr.tickets[idx] = { ...memoryHr.tickets[idx], ...updates };
+  }
+  res.json({ success: true, data: updates });
+};
+
+export const createAnnouncement = async (req, res) => {
+  const body = req.body || {};
+  const newAnn = {
+    id: `ann-${Date.now()}`,
+    type: body.type || 'announcement',
+    title: body.title,
+    content: body.content,
+    authorName: body.authorName || 'HR Admin',
+    authorRole: body.authorRole || 'Administration',
+    targetEmployeeName: body.targetEmployeeName || '',
+    badge: body.badge || (body.type === 'kudos' ? 'Team Kudos' : 'Announcement'),
+    pinned: Boolean(body.pinned),
+    likes: 1,
+    pollOptions: body.pollOptions || [],
+  };
+  if (getIsMongoConnected()) {
+    await HrAnnouncement.create(newAnn).catch(() => {});
+  }
+  memoryHr.announcements.unshift(newAnn);
+  res.status(201).json({ success: true, data: newAnn });
+};
+
+export const interactAnnouncement = async (req, res) => {
+  const { id } = req.params;
+  const { action, optionId } = req.body || {};
+  const item = memoryHr.announcements.find((a) => a.id === id || a._id === id);
+  if (!item) return res.status(404).json({ success: false, message: 'Post not found' });
+
+  if (action === 'like') {
+    item.likes = (item.likes || 0) + 1;
+  } else if (action === 'vote' && optionId && Array.isArray(item.pollOptions)) {
+    item.pollOptions = item.pollOptions.map((o) =>
+      o.id === optionId ? { ...o, votes: (o.votes || 0) + 1 } : o
+    );
+  }
+  if (getIsMongoConnected()) {
+    await HrAnnouncement.findOneAndUpdate(idFilter(id), {
+      $set: { likes: item.likes, pollOptions: item.pollOptions },
+    }).catch(() => {});
+  }
+  res.json({ success: true, data: item });
+};
+
+export const createMeeting = async (req, res) => {
+  const body = req.body || {};
+  const newMtg = {
+    id: `mtg-${Date.now()}`,
+    title: body.title,
+    type: body.type || '1-on-1 Check-in',
+    date: body.date || new Date().toISOString().split('T')[0],
+    startTime: body.startTime || '11:00',
+    endTime: body.endTime || '12:00',
+    organizer: body.organizer || 'HR Admin',
+    attendees: Array.isArray(body.attendees) ? body.attendees : [],
+    locationOrLink: body.locationOrLink || 'Studio Boardroom A',
+    agenda: body.agenda || '',
+    status: 'Scheduled',
+    notes: '',
+  };
+  if (getIsMongoConnected()) {
+    await HrMeeting.create(newMtg).catch(() => {});
+  }
+  memoryHr.meetings.unshift(newMtg);
+  res.status(201).json({ success: true, data: newMtg });
+};
+
+export const updateMeeting = async (req, res) => {
+  const { id } = req.params;
+  const updates = req.body || {};
+  if (getIsMongoConnected()) {
+    await HrMeeting.findOneAndUpdate(idFilter(id), { $set: updates }).catch(() => {});
+  }
+  const idx = memoryHr.meetings.findIndex((m) => m.id === id || m._id === id);
+  if (idx !== -1) {
+    memoryHr.meetings[idx] = { ...memoryHr.meetings[idx], ...updates };
+  }
+  res.json({ success: true, data: updates });
+};
+
+export const createPolicy = async (req, res) => {
+  const body = req.body || {};
+  const newPol = {
+    id: `hrpol-${Date.now()}`,
+    title: body.title,
+    category: body.category || 'Code of Conduct',
+    version: body.version || 'v1.0',
+    effectiveDate: body.effectiveDate || new Date().toISOString().split('T')[0],
+    summary: body.summary,
+    acknowledgedCount: 1,
+    totalEmployees: memoryHr.employees.length,
+  };
+  if (getIsMongoConnected()) {
+    await HrPolicy.create(newPol).catch(() => {});
+  }
+  memoryHr.policies.unshift(newPol);
+  res.status(201).json({ success: true, data: newPol });
+};

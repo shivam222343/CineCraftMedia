@@ -1,7 +1,11 @@
 import React, { useState } from 'react';
 import { CinecraftMediaLogo, ArrowRightIcon } from './Icons';
+import { usePublicContent } from '../context/PublicContentContext';
+import { getAssetDisplayUrl } from '../admin/api';
 
 export const Footer: React.FC = () => {
+  const { content } = usePublicContent();
+  const f = content.footer;
   const [email, setEmail] = useState('');
   const [submitted, setSubmitted] = useState(false);
 
@@ -58,7 +62,7 @@ export const Footer: React.FC = () => {
             }}
           >
             <img
-              src="/media/Group.webp"
+              src={getAssetDisplayUrl(f.calloutThumbnail)}
               alt="Cinecraft Media Production Crew"
               style={{
                 width: '100%',
@@ -101,7 +105,7 @@ export const Footer: React.FC = () => {
               margin: '0 auto 36px',
             }}
           >
-            GOT A PRODUCTION COMING UP? LET’S DO SOMETHING{' '}
+            {f.calloutPrefix}{' '}
             <span
               style={{
                 fontFamily: 'var(--font-script)',
@@ -116,15 +120,16 @@ export const Footer: React.FC = () => {
                 textShadow: '0 0 35px rgba(255, 81, 33, 0.45)',
               }}
             >
-              great
+              {f.calloutScript}
             </span>{' '}
-            TOGETHER.
+            {f.calloutSuffix}
           </h2>
 
-          {/* 'Get in touch ->' Pill Button (Direct WhatsApp redirect with auto general typed message) */}
+          {/* 'Get in touch ->' Pill Button */}
           <a
-            href={`https://wa.me/919370466245?text=${encodeURIComponent(
-              'Hello Cinecraft Media! I would like to get in touch and discuss an upcoming project with you.'
+            href={`https://wa.me/${f.whatsappNumber || '919370466245'}?text=${encodeURIComponent(
+              f.whatsappPrefill ||
+                'Hello Cinecraft Media! I would like to get in touch and discuss an upcoming project with you.'
             )}`}
             target="_blank"
             rel="noopener noreferrer"
@@ -152,7 +157,7 @@ export const Footer: React.FC = () => {
               e.currentTarget.style.backgroundColor = 'var(--swatch--brand)';
             }}
           >
-            <span>Get in touch</span>
+            <span>{f.calloutBtnText}</span>
             <span style={{ fontSize: '15px' }}>→</span>
           </a>
         </div>
@@ -177,8 +182,7 @@ export const Footer: React.FC = () => {
                 lineHeight: 1.6,
               }}
             >
-              360° creative agency for TV &amp; entertainment. Key art, social campaigns, EPKs &amp; unit photography.
-              One team, from day one.
+              {f.tagline}
             </p>
           </div>
 
@@ -198,13 +202,8 @@ export const Footer: React.FC = () => {
               Explore
             </div>
             <ul style={{ listStyle: 'none', display: 'flex', flexDirection: 'column', gap: '10px' }}>
-              {[
-                { label: 'Work & Portfolio', href: '#featured-projects' },
-                { label: 'Services', href: '#services-stack' },
-                { label: 'Why Cinecraft', href: '#why-lxl' },
-                { label: 'Cinecraft Studios', href: '#studios' },
-              ].map((item, i) => (
-                <li key={i}>
+              {f.quickLinks.map((item, i) => (
+                <li key={item.id || i}>
                   <a
                     href={item.href}
                     style={{ fontSize: '14px', color: 'var(--swatch--text-sub)', textDecoration: 'none', transition: 'color 0.2s ease' }}
@@ -231,16 +230,16 @@ export const Footer: React.FC = () => {
                 marginBottom: '16px',
               }}
             >
-              Kolhapur
+              {f.locationTitle}
             </div>
             <div style={{ fontSize: '14px', color: 'var(--swatch--light-o80)', lineHeight: 1.6, marginBottom: '12px' }}>
-              Kolhapur, Maharashtra, India
+              {f.address}
             </div>
             <a
-              href="mailto:hello@cinecraftmedia.com"
+              href={`mailto:${f.contactEmail}`}
               style={{ fontSize: '14px', color: 'var(--swatch--text-sub)', textDecoration: 'none' }}
             >
-              hello@cinecraftmedia.com
+              {f.contactEmail}
             </a>
           </div>
 
@@ -316,45 +315,43 @@ export const Footer: React.FC = () => {
           }}
         >
           <div style={{ display: 'flex', gap: '20px', alignItems: 'center' }}>
-            <span>&copy; {new Date().getFullYear()}. All rights reserved</span>
+            <span>&copy; {new Date().getFullYear()}. {f.copyrightText}</span>
             <a href="#" style={{ color: 'inherit', textDecoration: 'none' }}>Privacy</a>
           </div>
 
-          {/* Social Icons (Instagram & LinkedIn) */}
+          {/* Social Links (Dynamic CMS) */}
           <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
-            {/* Instagram */}
-            <a
-              href="https://instagram.com"
-              target="_blank"
-              rel="noopener noreferrer"
-              aria-label="Instagram"
-              style={{ color: 'var(--swatch--text-sub)', textDecoration: 'none', display: 'flex', alignItems: 'center', transition: 'color 0.2s ease' }}
-              onMouseEnter={(e) => (e.currentTarget.style.color = 'var(--swatch--brand)')}
-              onMouseLeave={(e) => (e.currentTarget.style.color = 'var(--swatch--text-sub)')}
-            >
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <rect x="2" y="2" width="20" height="20" rx="5" ry="5"></rect>
-                <path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z"></path>
-                <line x1="17.5" y1="6.5" x2="17.51" y2="6.5"></line>
-              </svg>
-            </a>
-
-            {/* LinkedIn */}
-            <a
-              href="https://linkedin.com"
-              target="_blank"
-              rel="noopener noreferrer"
-              aria-label="LinkedIn"
-              style={{ color: 'var(--swatch--text-sub)', textDecoration: 'none', display: 'flex', alignItems: 'center', transition: 'color 0.2s ease' }}
-              onMouseEnter={(e) => (e.currentTarget.style.color = 'var(--swatch--brand)')}
-              onMouseLeave={(e) => (e.currentTarget.style.color = 'var(--swatch--text-sub)')}
-            >
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M16 8a6 6 0 0 1 6 6v7h-4v-7a2 2 0 0 0-2-2 2 2 0 0 0-2 2v7h-4v-7a6 6 0 0 1 6-6z"></path>
-                <rect x="2" y="9" width="4" height="12"></rect>
-                <circle cx="4" cy="4" r="2"></circle>
-              </svg>
-            </a>
+            {f.socialLinks.map((soc, idx) => {
+              const plat = (soc.platform || '').toLowerCase();
+              return (
+                <a
+                  key={soc.id || idx}
+                  href={soc.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label={soc.platform}
+                  style={{ color: 'var(--swatch--text-sub)', textDecoration: 'none', display: 'flex', alignItems: 'center', fontSize: '12.5px', fontWeight: 600, transition: 'color 0.2s ease' }}
+                  onMouseEnter={(e) => (e.currentTarget.style.color = 'var(--swatch--brand)')}
+                  onMouseLeave={(e) => (e.currentTarget.style.color = 'var(--swatch--text-sub)')}
+                >
+                  {plat.includes('insta') ? (
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                      <rect x="2" y="2" width="20" height="20" rx="5" ry="5"></rect>
+                      <path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z"></path>
+                      <line x1="17.5" y1="6.5" x2="17.51" y2="6.5"></line>
+                    </svg>
+                  ) : plat.includes('linked') ? (
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M16 8a6 6 0 0 1 6 6v7h-4v-7a2 2 0 0 0-2-2 2 2 0 0 0-2 2v7h-4v-7a6 6 0 0 1 6-6z"></path>
+                      <rect x="2" y="9" width="4" height="12"></rect>
+                      <circle cx="4" cy="4" r="2"></circle>
+                    </svg>
+                  ) : (
+                    <span>{soc.platform}</span>
+                  )}
+                </a>
+              );
+            })}
           </div>
         </div>
       </div>

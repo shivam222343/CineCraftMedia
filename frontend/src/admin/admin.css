@@ -664,7 +664,7 @@ body[data-theme="light"] .adm-view-title p,
 .adm-kpi-value {
   font-size: 28px;
   font-weight: 700;
-  color: #fff;
+  color: var(--adm-text);
   font-family: var(--adm-font-display);
   margin-bottom: 6px;
 }
@@ -849,7 +849,7 @@ body[data-theme="light"] .adm-view-title p,
   font-size: 18px;
   font-weight: 700;
   font-family: var(--adm-font-display);
-  color: #fff;
+  color: var(--adm-text);
 }
 
 .adm-modal-body {
@@ -1401,4 +1401,245 @@ body[data-theme="light"] .adm-textarea,
 .adm-btn-reject:disabled {
   opacity: 0.6;
   cursor: not-allowed;
+}
+
+/* ==========================================================================
+   HROne Enterprise HRMS Suite Styles (Dark & Light Theme Synchronized)
+   ========================================================================== */
+
+.hr-clock-widget {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 12px 18px;
+  border-radius: 14px;
+  background: var(--adm-surface);
+  border: 1px solid var(--adm-border);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.12);
+  flex-wrap: wrap;
+}
+
+.hr-toast-banner {
+  padding: 10px 16px;
+  margin-bottom: 18px;
+  border-radius: 10px;
+  background: rgba(16, 185, 129, 0.14);
+  border: 1px solid rgba(16, 185, 129, 0.35);
+  color: #10b981;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.hr-kpi-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.3px;
+}
+
+.hr-kpi-pill.green {
+  background: rgba(16, 185, 129, 0.14);
+  color: #10b981;
+  border: 1px solid rgba(16, 185, 129, 0.3);
+}
+
+.hr-kpi-pill.blue {
+  background: rgba(5, 93, 255, 0.14);
+  color: #3b82f6;
+  border: 1px solid rgba(5, 93, 255, 0.3);
+}
+
+.hr-kpi-pill.amber {
+  background: rgba(245, 158, 11, 0.14);
+  color: #f59e0b;
+  border: 1px solid rgba(245, 158, 11, 0.3);
+}
+
+.hr-kpi-pill.red {
+  background: rgba(239, 68, 68, 0.14);
+  color: #ef4444;
+  border: 1px solid rgba(239, 68, 68, 0.3);
+}
+
+.hr-dashboard-grid {
+  display: grid;
+  grid-template-columns: 1.55fr 1fr;
+  gap: 24px;
+  align-items: start;
+}
+
+@media (max-width: 1120px) {
+  .hr-dashboard-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.hr-inbox-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--adm-surface-light);
+  border: 1px solid var(--adm-border);
+  flex-wrap: wrap;
+}
+
+.hr-feed-card {
+  padding: 16px;
+  border-radius: 12px;
+  background: var(--adm-surface-light);
+  border: 1px solid var(--adm-border);
+}
+
+.hr-poll-option {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 9px 14px;
+  border-radius: 8px;
+  border: 1px solid var(--adm-border);
+  background: var(--adm-surface);
+  color: var(--adm-text);
+  font-size: 12.5px;
+  cursor: pointer;
+  text-align: left;
+}
+
+.hr-poll-fill {
+  position: absolute;
+  top: 0;
+  left: 0;
+  bottom: 0;
+  background: rgba(255, 81, 33, 0.16);
+  transition: width 0.3s ease;
+}
+
+.hr-progress-track {
+  height: 7px;
+  width: 100%;
+  border-radius: 999px;
+  background: var(--adm-surface-light);
+  border: 1px solid var(--adm-border);
+  overflow: hidden;
+}
+
+.hr-progress-bar {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--adm-primary), var(--adm-accent-blue));
+  transition: width 0.35s ease;
+}
+
+.hr-avatar-circle {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  color: #ffffff;
+  font-weight: 700;
+  font-size: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.hr-org-node {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  border-radius: 10px;
+  background: var(--adm-surface-light);
+  border: 1px solid var(--adm-border);
+  cursor: pointer;
+  transition: transform 0.15s ease, border-color 0.15s ease;
+}
+
+.hr-org-node:hover {
+  transform: translateX(3px);
+  border-color: var(--adm-primary);
+}
+
+.hr-slip-row {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12.5px;
+  padding: 5px 0;
+  color: var(--adm-text-muted);
+}
+
+.hr-slip-total {
+  display: flex;
+  justify-content: space-between;
+  font-size: 13px;
+  font-weight: 700;
+  padding-top: 8px;
+  margin-top: 6px;
+  border-top: 1px solid var(--adm-border);
+  color: var(--adm-text);
+}
+
+.hr-kanban-board {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 14px;
+  align-items: start;
+}
+
+.hr-kanban-col {
+  background: var(--adm-surface);
+  border: 1px solid var(--adm-border);
+  border-radius: 12px;
+  padding: 12px;
+  min-height: 280px;
+}
+
+.hr-kanban-col-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  padding-bottom: 10px;
+  margin-bottom: 10px;
+  border-bottom: 1px solid var(--adm-border);
+}
+
+.hr-kanban-card {
+  padding: 12px;
+  border-radius: 10px;
+  background: var(--adm-surface-light);
+  border: 1px solid var(--adm-border);
+}
+
+@media print {
+  .adm-sidebar,
+  .adm-topbar,
+  .adm-floating-theme-btn,
+  .adm-modal-header,
+  .adm-modal-footer {
+    display: none !important;
+  }
+  .adm-modal-backdrop {
+    position: static !important;
+    background: #ffffff !important;
+    padding: 0 !important;
+  }
+  .adm-modal-panel {
+    box-shadow: none !important;
+    border: none !important;
+    max-width: 100% !important;
+    color: #000000 !important;
+    background: #ffffff !important;
+  }
 }

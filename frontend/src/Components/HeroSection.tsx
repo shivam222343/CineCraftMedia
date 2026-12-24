@@ -1,46 +1,23 @@
 import React, { useState, useEffect } from 'react';
-
-const HERO_IMAGES = [
-  {
-    src: '/media/VHP07150.webp',
-    alt: 'Cinecraft Media Behind The Scenes',
-  },
-  {
-    src: '/media/IMG_8964.webp',
-    alt: 'Cinecraft Media Cinematic Shoot',
-  },
-  {
-    src: '/media/VHP07326.webp',
-    alt: 'Cinecraft Media Cinematic Shoot',
-  },
-  {
-    src: '/media/DJI_20241130130924_0004_D.webp',
-    alt: 'Cinecraft Media Aerial Production',
-  },
-  {
-    src: '/media/DSC02230.webp',
-    alt: 'Cinecraft Media On-Set Photography',
-  },
-  {
-    src: '/media/VHP07118.webp',
-    alt: 'Cinecraft Media Production Stills',
-  },
-  {
-    src: '/media/VHP07253.webp',
-    alt: 'Cinecraft Media Unit Stills',
-  },
-];
+import { usePublicContent } from '../context/PublicContentContext';
+import { getAssetDisplayUrl } from '../admin/api';
 
 export const HeroSection: React.FC = () => {
+  const { content } = usePublicContent();
+  const slides = content.hero.slides;
   const [currentIdx, setCurrentIdx] = useState(0);
+
+  // Clamp index if admin removes slides
+  const safeIdx = slides.length > 0 ? currentIdx % slides.length : 0;
 
   // Auto cross-fade every 4.5 seconds
   useEffect(() => {
+    if (slides.length <= 1) return;
     const timer = setInterval(() => {
-      setCurrentIdx((prev) => (prev + 1) % HERO_IMAGES.length);
+      setCurrentIdx((prev) => (prev + 1) % slides.length);
     }, 4500);
     return () => clearInterval(timer);
-  }, []);
+  }, [slides.length]);
 
   return (
     <section
@@ -91,10 +68,10 @@ export const HeroSection: React.FC = () => {
               boxShadow: '0 25px 60px rgba(0, 0, 0, 0.45)',
             }}
           >
-            {HERO_IMAGES.map((img, idx) => (
+            {slides.map((img, idx) => (
               <img
-                key={idx}
-                src={img.src}
+                key={img.id || idx}
+                src={getAssetDisplayUrl(img.src)}
                 alt={img.alt}
                 style={{
                   position: 'absolute',
@@ -102,8 +79,8 @@ export const HeroSection: React.FC = () => {
                   width: '100%',
                   height: '100%',
                   objectFit: 'cover',
-                  opacity: currentIdx === idx ? 1 : 0,
-                  transform: currentIdx === idx ? 'scale(1)' : 'scale(1.04)',
+                  opacity: safeIdx === idx ? 1 : 0,
+                  transform: safeIdx === idx ? 'scale(1)' : 'scale(1.04)',
                   transition: 'opacity 1s cubic-bezier(0.4, 0, 0.2, 1), transform 1.2s cubic-bezier(0.4, 0, 0.2, 1)',
                 }}
               />
@@ -125,16 +102,16 @@ export const HeroSection: React.FC = () => {
                 borderRadius: '20px',
               }}
             >
-              {HERO_IMAGES.map((_, idx) => (
+              {slides.map((_, idx) => (
                 <button
                   key={idx}
                   onClick={() => setCurrentIdx(idx)}
                   aria-label={`Slide ${idx + 1}`}
                   style={{
-                    width: currentIdx === idx ? '20px' : '6px',
+                    width: safeIdx === idx ? '20px' : '6px',
                     height: '6px',
                     borderRadius: '3px',
-                    backgroundColor: currentIdx === idx ? 'var(--swatch--brand)' : 'rgba(255, 255, 255, 0.4)',
+                    backgroundColor: safeIdx === idx ? 'var(--swatch--brand)' : 'rgba(255, 255, 255, 0.4)',
                     transition: 'all 0.3s ease',
                   }}
                 />
@@ -169,7 +146,7 @@ export const HeroSection: React.FC = () => {
             }}
           >
             <h1 style={{ fontSize: 'clamp(24px, 3.2vw, 44px)', fontWeight: 700, margin: 0 }}>
-              REAL CRAFT.
+              {content.hero.line1}
             </h1>
             <div
               style={{
@@ -185,10 +162,10 @@ export const HeroSection: React.FC = () => {
                 textShadow: '0 0 35px rgba(255, 81, 33, 0.35)',
               }}
             >
-              Real people.
+              {content.hero.scriptWord}
             </div>
             <h1 style={{ fontSize: 'clamp(24px, 3.2vw, 44px)', fontWeight: 700, margin: 0 }}>
-              REAL RESULTS.
+              {content.hero.line3}
             </h1>
           </div>
         </div>
@@ -224,7 +201,7 @@ export const HeroSection: React.FC = () => {
               transform: 'translateY(8px)',
             }}
           >
-            Cine
+            {content.hero.brandPrefix}
           </span>
           {/* Unbold cream "craft" — matched in optical size and on a single baseline */}
           <span
@@ -240,7 +217,7 @@ export const HeroSection: React.FC = () => {
               display: 'inline-block',
             }}
           >
-            craft
+            {content.hero.brandSuffix}
           </span>
         </div>
       </div>
