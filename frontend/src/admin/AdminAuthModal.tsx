@@ -136,7 +136,8 @@ export const AdminAuthModal: React.FC<AdminAuthModalProps> = ({ isOpen, onSucces
   };
 
   const handleGoogleOAuthRedirect = () => {
-    window.location.href = `${API_BASE}/auth/google`;
+    const frontendOrigin = encodeURIComponent(window.location.origin);
+    window.location.href = `${API_BASE}/auth/google?origin=${frontendOrigin}`;
   };
 
   return (

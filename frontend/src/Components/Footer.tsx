@@ -8,6 +8,66 @@ export const Footer: React.FC = () => {
   const f = content.footer;
   const [email, setEmail] = useState('');
   const [submitted, setSubmitted] = useState(false);
+  const [showVideoModal, setShowVideoModal] = useState(false);
+
+  const renderSocialLinks = () => (
+    <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
+      {f.socialLinks.map((soc, idx) => {
+        const plat = (soc.platform || '').toLowerCase();
+        return (
+          <a
+            key={soc.id || idx}
+            href={soc.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label={soc.platform}
+            className="footer-social-pill"
+            style={{
+              color: 'var(--swatch--text-sub)',
+              textDecoration: 'none',
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              width: '36px',
+              height: '36px',
+              borderRadius: '9999px',
+              backgroundColor: 'var(--swatch--light-o10)',
+              border: '1px solid var(--swatch--dark-border)',
+              fontSize: '12.5px',
+              fontWeight: 600,
+              transition: 'color 0.2s ease, border-color 0.2s ease, transform 0.2s ease',
+            }}
+            onMouseEnter={(e) => {
+              e.currentTarget.style.color = 'var(--swatch--brand)';
+              e.currentTarget.style.borderColor = 'var(--swatch--brand)';
+              e.currentTarget.style.transform = 'translateY(-2px)';
+            }}
+            onMouseLeave={(e) => {
+              e.currentTarget.style.color = 'var(--swatch--text-sub)';
+              e.currentTarget.style.borderColor = 'var(--swatch--dark-border)';
+              e.currentTarget.style.transform = 'translateY(0)';
+            }}
+          >
+            {plat.includes('insta') ? (
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <rect x="2" y="2" width="20" height="20" rx="5" ry="5"></rect>
+                <path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z"></path>
+                <line x1="17.5" y1="6.5" x2="17.51" y2="6.5"></line>
+              </svg>
+            ) : plat.includes('linked') ? (
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M16 8a6 6 0 0 1 6 6v7h-4v-7a2 2 0 0 0-2-2 2 2 0 0 0-2 2v7h-4v-7a6 6 0 0 1 6-6z"></path>
+                <rect x="2" y="9" width="4" height="12"></rect>
+                <circle cx="4" cy="4" r="2"></circle>
+              </svg>
+            ) : (
+              <span style={{ padding: '0 8px' }}>{soc.platform}</span>
+            )}
+          </a>
+        );
+      })}
+    </div>
+  );
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -38,6 +98,7 @@ export const Footer: React.FC = () => {
           - 'Get in touch ->' pill button
         */}
         <div
+          className="footer-callout-wrap"
           style={{
             display: 'flex',
             flexDirection: 'column',
@@ -48,8 +109,12 @@ export const Footer: React.FC = () => {
             borderBottom: '1px solid var(--swatch--dark-border)',
           }}
         >
-          {/* Production Camera Crew Thumbnail with Play Overlay */}
-          <div
+          {/* Production Camera Crew Thumbnail with Interactive Play Button */}
+          <button
+            type="button"
+            onClick={() => setShowVideoModal(true)}
+            aria-label="Play Cinecraft Media showreel"
+            className="footer-callout-thumb"
             style={{
               position: 'relative',
               width: '180px',
@@ -57,8 +122,20 @@ export const Footer: React.FC = () => {
               borderRadius: '16px',
               overflow: 'hidden',
               marginBottom: '36px',
+              padding: 0,
+              background: 'none',
+              cursor: 'pointer',
               boxShadow: '0 20px 50px rgba(0, 0, 0, 0.3)',
               border: '1px solid var(--swatch--dark-border)',
+              transition: 'transform 0.25s ease, border-color 0.25s ease',
+            }}
+            onMouseEnter={(e) => {
+              e.currentTarget.style.transform = 'scale(1.04)';
+              e.currentTarget.style.borderColor = 'var(--swatch--brand)';
+            }}
+            onMouseLeave={(e) => {
+              e.currentTarget.style.transform = 'scale(1)';
+              e.currentTarget.style.borderColor = 'var(--swatch--dark-border)';
             }}
           >
             <img
@@ -68,31 +145,33 @@ export const Footer: React.FC = () => {
                 width: '100%',
                 height: '100%',
                 objectFit: 'cover',
+                display: 'block',
               }}
             />
             {/* Play Button Indicator */}
-            <div
+            <span
               style={{
                 position: 'absolute',
                 bottom: '10px',
                 right: '10px',
-                width: '24px',
-                height: '24px',
+                width: '28px',
+                height: '28px',
                 borderRadius: '50%',
                 backgroundColor: 'var(--swatch--brand)',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
                 color: '#ffffff',
-                boxShadow: '0 2px 8px rgba(0,0,0,0.5)',
+                boxShadow: '0 4px 12px rgba(0,0,0,0.5)',
               }}
             >
-              <span style={{ fontSize: '10px', marginLeft: '2px' }}>▶</span>
-            </div>
-          </div>
+              <span style={{ fontSize: '11px', marginLeft: '2px' }}>▶</span>
+            </span>
+          </button>
 
           {/* Big Statement Headline */}
           <h2
+            className="footer-callout-title"
             style={{
               fontFamily: 'var(--font-heading)',
               fontSize: 'clamp(32px, 5.2vw, 68px)',
@@ -164,6 +243,7 @@ export const Footer: React.FC = () => {
 
         {/* Agency Info & Nav Columns */}
         <div
+          className="footer-info-grid"
           style={{
             display: 'grid',
             gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))',
@@ -171,8 +251,8 @@ export const Footer: React.FC = () => {
             marginBottom: '80px',
           }}
         >
-          {/* Logo & Narrative */}
-          <div style={{ gridColumn: 'span 2' }}>
+          {/* Logo, Narrative & Prominent Social Icons */}
+          <div className="footer-brand-col" style={{ gridColumn: 'span 2' }}>
             <CinecraftMediaLogo height={38} style={{ marginBottom: '18px' }} />
             <p
               style={{
@@ -180,10 +260,13 @@ export const Footer: React.FC = () => {
                 color: 'var(--swatch--text-sub)',
                 maxWidth: '380px',
                 lineHeight: 1.6,
+                marginBottom: '20px',
               }}
             >
               {f.tagline}
             </p>
+            {/* Elevated Instagram & LinkedIn links so they sit comfortably higher above mobile controls */}
+            {renderSocialLinks()}
           </div>
 
           {/* Quick Links */}
@@ -300,8 +383,9 @@ export const Footer: React.FC = () => {
           </div>
         </div>
 
-        {/* Bottom Bar: Copyright on left, Social Icons on right (Images 2 & 3) */}
+        {/* Bottom Bar: Copyright & Privacy */}
         <div
+          className="footer-bottom-bar"
           style={{
             display: 'flex',
             flexWrap: 'wrap',
@@ -316,45 +400,80 @@ export const Footer: React.FC = () => {
         >
           <div style={{ display: 'flex', gap: '20px', alignItems: 'center' }}>
             <span>&copy; {new Date().getFullYear()}. {f.copyrightText}</span>
-            <a href="#" style={{ color: 'inherit', textDecoration: 'none' }}>Privacy</a>
-          </div>
-
-          {/* Social Links (Dynamic CMS) */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
-            {f.socialLinks.map((soc, idx) => {
-              const plat = (soc.platform || '').toLowerCase();
-              return (
-                <a
-                  key={soc.id || idx}
-                  href={soc.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  aria-label={soc.platform}
-                  style={{ color: 'var(--swatch--text-sub)', textDecoration: 'none', display: 'flex', alignItems: 'center', fontSize: '12.5px', fontWeight: 600, transition: 'color 0.2s ease' }}
-                  onMouseEnter={(e) => (e.currentTarget.style.color = 'var(--swatch--brand)')}
-                  onMouseLeave={(e) => (e.currentTarget.style.color = 'var(--swatch--text-sub)')}
-                >
-                  {plat.includes('insta') ? (
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                      <rect x="2" y="2" width="20" height="20" rx="5" ry="5"></rect>
-                      <path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z"></path>
-                      <line x1="17.5" y1="6.5" x2="17.51" y2="6.5"></line>
-                    </svg>
-                  ) : plat.includes('linked') ? (
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                      <path d="M16 8a6 6 0 0 1 6 6v7h-4v-7a2 2 0 0 0-2-2 2 2 0 0 0-2 2v7h-4v-7a6 6 0 0 1 6-6z"></path>
-                      <rect x="2" y="9" width="4" height="12"></rect>
-                      <circle cx="4" cy="4" r="2"></circle>
-                    </svg>
-                  ) : (
-                    <span>{soc.platform}</span>
-                  )}
-                </a>
-              );
-            })}
+            <a href="#footer" style={{ color: 'inherit', textDecoration: 'none' }}>Privacy</a>
           </div>
         </div>
       </div>
+
+      {/* Showreel Video Lightbox Modal */}
+      {showVideoModal && (
+        <div
+          onClick={() => setShowVideoModal(false)}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 9999,
+            backgroundColor: 'rgba(12, 10, 9, 0.92)',
+            backdropFilter: 'blur(14px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '20px',
+          }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              position: 'relative',
+              width: '100%',
+              maxWidth: '960px',
+              backgroundColor: '#120f0d',
+              borderRadius: '20px',
+              overflow: 'hidden',
+              border: '1px solid rgba(255, 81, 33, 0.35)',
+              boxShadow: '0 32px 90px rgba(0, 0, 0, 0.8)',
+            }}
+          >
+            <button
+              type="button"
+              onClick={() => setShowVideoModal(false)}
+              aria-label="Close showreel video"
+              style={{
+                position: 'absolute',
+                top: '14px',
+                right: '14px',
+                zIndex: 10,
+                width: '36px',
+                height: '36px',
+                borderRadius: '50%',
+                backgroundColor: 'rgba(0, 0, 0, 0.72)',
+                border: '1px solid rgba(255, 255, 255, 0.2)',
+                color: '#ffffff',
+                fontSize: '18px',
+                cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              &times;
+            </button>
+            <video
+              src={getAssetDisplayUrl(content.showreel.videoUrl || '/videos/intro.webm')}
+              poster={getAssetDisplayUrl(f.calloutThumbnail || content.showreel.posterUrl)}
+              controls
+              autoPlay
+              playsInline
+              style={{
+                width: '100%',
+                maxHeight: '80vh',
+                display: 'block',
+                backgroundColor: '#000000',
+              }}
+            />
+          </div>
+        </div>
+      )}
 
       {/*
         Bottom Left Hand-Drawn Squiggle Wave (Matching Images 2 & 3):
@@ -390,7 +509,35 @@ export const Footer: React.FC = () => {
       <style>{`
         @media (max-width: 900px) {
           .main-footer-section {
-            padding: 70px 14px 32px !important; /* 10-15px mobile border side padding */
+            padding: 64px 16px 104px !important;
+          }
+          .footer-callout-wrap {
+            align-items: flex-start !important;
+            text-align: left !important;
+            margin-bottom: 52px !important;
+            padding-bottom: 44px !important;
+          }
+          .footer-callout-thumb {
+            margin-bottom: 24px !important;
+          }
+          .footer-callout-title {
+            font-size: clamp(22px, 5.8vw, 32px) !important;
+            letter-spacing: -0.6px !important;
+            margin: 0 0 24px 0 !important;
+            max-width: 100% !important;
+          }
+          .footer-info-grid {
+            grid-template-columns: 1fr !important;
+            gap: 32px !important;
+            margin-bottom: 44px !important;
+          }
+          .footer-brand-col {
+            grid-column: span 1 !important;
+          }
+          .footer-bottom-bar {
+            flex-direction: column !important;
+            align-items: flex-start !important;
+            padding-top: 24px !important;
           }
         }
       `}</style>

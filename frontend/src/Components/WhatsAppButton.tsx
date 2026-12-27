@@ -67,13 +67,6 @@ const INQUIRY_OPTIONS: InquiryOption[] = [
       "Hello Cinecraft Media! I'm reaching out regarding VFX and Post Production finishing for our project.",
   },
   {
-    id: 'equipments',
-    title: 'Equipments Rental & Fleet',
-    desc: 'Cinema cameras, drones, prime lenses, lighting & audio rigs',
-    message:
-      "Hello Cinecraft Media! I would like to inquire about renting production equipment from your catalog.",
-  },
-  {
     id: 'general',
     title: 'General Inquiry / Consultation',
     desc: 'Discuss a custom production or partnership',

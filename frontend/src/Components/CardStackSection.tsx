@@ -7,7 +7,7 @@ interface CardStackSectionProps {
   onNavigateEquipments?: () => void;
 }
 
-export const CardStackSection: React.FC<CardStackSectionProps> = ({ onNavigateEquipments }) => {
+export const CardStackSection: React.FC<CardStackSectionProps> = () => {
   const { content } = usePublicContent();
   const SERVICES_DATA = content.services.items;
   const [activeCardIndex, setActiveCardIndex] = useState(0);
@@ -132,6 +132,7 @@ export const CardStackSection: React.FC<CardStackSectionProps> = ({ onNavigateEq
           <div className="card-stack-left-col">
             <div className="card-stack-header" style={{ marginBottom: '20px' }}>
               <div
+                className="card-stack-eyebrow"
                 style={{
                   fontFamily: 'var(--font-script)',
                   fontSize: 'clamp(56px, 6.5vw, 84px)',
@@ -184,23 +185,6 @@ export const CardStackSection: React.FC<CardStackSectionProps> = ({ onNavigateEq
                 <span>{content.services.ctaText}</span>
                 <ArrowRightIcon size={18} />
               </button>
-
-              {onNavigateEquipments && (
-                <button
-                  onClick={onNavigateEquipments}
-                  className="btn-outline"
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '8px',
-                    borderColor: 'rgba(45, 212, 191, 0.4)',
-                    color: '#2dd4bf',
-                  }}
-                >
-                  <span>{content.services.equipmentsBtnText}</span>
-                  <span style={{ fontSize: '15px' }}>↗</span>
-                </button>
-              )}
             </div>
 
             {/* Pagination Line Indicators */}
@@ -313,6 +297,7 @@ export const CardStackSection: React.FC<CardStackSectionProps> = ({ onNavigateEq
 
                   {/* Bottom Text and Arrow (Screenshot 4) */}
                   <div
+                    className="service-card-footer"
                     style={{
                       position: 'absolute',
                       bottom: '24px',
@@ -326,6 +311,7 @@ export const CardStackSection: React.FC<CardStackSectionProps> = ({ onNavigateEq
                   >
                     <div>
                       <h3
+                        className="service-card-title"
                         style={{
                           fontFamily: 'var(--font-heading)',
                           fontSize: 'clamp(20px, 2.5vw, 28px)',
@@ -536,52 +522,63 @@ export const CardStackSection: React.FC<CardStackSectionProps> = ({ onNavigateEq
       <style>{`
         @media (max-width: 900px) {
           .card-stack-inner {
-            padding: 76px 14px 22px !important; /* Top clearance for navbar, 14px side, 22px bottom */
+            padding: 72px 16px 96px !important; /* Top navbar clearance & 96px bottom clearance above WhatsApp/ThemeToggle */
             height: 100vh !important;
             height: 100dvh !important;
             display: flex !important;
             flex-direction: column !important;
-            justify-content: flex-end !important; /* Anchor cards firmly to the lower side */
+            justify-content: flex-start !important;
+            align-items: flex-start !important;
             box-sizing: border-box !important;
           }
           .card-stack-grid {
             display: flex !important;
             flex-direction: column !important;
             justify-content: space-between !important;
+            align-items: flex-start !important;
             height: 100% !important;
-            max-height: calc(100dvh - 98px) !important;
-            gap: 10px !important;
+            max-height: calc(100dvh - 168px) !important;
+            gap: 12px !important;
             padding: 0 !important;
             width: 100% !important;
           }
           .card-stack-left-col {
             flex-shrink: 0 !important;
+            width: 100% !important;
+            text-align: left !important;
+            align-items: flex-start !important;
           }
           .card-stack-header {
-            margin-bottom: 4px !important;
+            margin-bottom: 6px !important;
+            text-align: left !important;
+          }
+          .card-stack-eyebrow {
+            font-size: 38px !important;
           }
           .card-stack-header h2 {
-            font-size: 26px !important;
+            font-size: 24px !important;
           }
           .card-stack-desc {
-            display: none !important; /* Hide long paragraph on mobile so cards stay cleanly on lower side */
+            display: none !important; /* Hide long paragraph on mobile so cards stay cleanly above floating buttons */
           }
           .card-stack-actions {
             gap: 10px !important;
             margin-bottom: 4px !important;
+            justify-content: flex-start !important;
           }
           .card-stack-pagination {
-            margin-top: 6px !important;
+            margin-top: 8px !important;
             margin-bottom: 4px !important;
+            justify-content: flex-start !important;
           }
           .cards-deck-container {
             flex: 1 1 auto !important;
-            height: 52vh !important;
-            max-height: 500px !important;
-            min-height: 330px !important;
+            height: 44vh !important;
+            max-height: 390px !important;
+            min-height: 260px !important;
             max-width: 100% !important;
             width: 100% !important;
-            margin: 0 auto !important;
+            margin: 0 0 12px 0 !important;
             position: relative !important;
           }
           .service-card-item {
@@ -590,6 +587,15 @@ export const CardStackSection: React.FC<CardStackSectionProps> = ({ onNavigateEq
             right: 0 !important;
             bottom: 0 !important;
             border-radius: 18px !important;
+          }
+          .service-card-footer {
+            bottom: 16px !important;
+            left: 16px !important;
+            right: 16px !important;
+          }
+          .service-card-title {
+            font-size: 18px !important;
+            line-height: 1.15 !important;
           }
         }
       `}</style>

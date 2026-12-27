@@ -72,15 +72,15 @@ const seedDatabase = async () => {
           subtitle: 'End-to-end cinematic solutions tailored for high-profile productions.',
         },
         studios: {
-          title: 'Cinecraft Studios',
+          title: 'Why Cinecraft',
           subtitle: 'Acoustically treated soundstages, virtual production volume, and full grip packages.',
-          ctaText: 'Book Studio Space',
+          ctaText: 'Get in Touch',
         },
         footer: {
           tagline: 'Pioneering Cinematic Excellence Worldwide.',
-          contactEmail: 'contact@cinecraftmedia.com',
-          contactPhone: '+1 (555) 019-2834',
-          address: '742 Evergreen Studio Complex, Los Angeles, CA 90028',
+          contactEmail: 'contact@cinecraftmedia.in',
+          contactPhone: '+91 93704 66245',
+          address: 'Kolhapur, Maharashtra, India',
           copyrightText: '© 2026 CineCraft Media. All rights reserved.',
           socialLinks: [
             { platform: 'Instagram', url: 'https://instagram.com' },

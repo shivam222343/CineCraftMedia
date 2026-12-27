@@ -274,6 +274,7 @@ export const VideoScrollSection: React.FC = () => {
           <button
             type="button"
             onClick={toggleSound}
+            className="video-unmute-fab"
             style={{
               position: 'absolute',
               top: '24px',
@@ -377,6 +378,7 @@ export const VideoScrollSection: React.FC = () => {
           className="video-statement-text-wrap"
         >
           <div
+            className="video-statement-inner"
             style={{
               maxWidth: '1080px',
               width: '100%',
@@ -549,12 +551,21 @@ export const VideoScrollSection: React.FC = () => {
         }
 
         @media (max-width: 768px) {
+          .video-unmute-fab {
+            top: 70px !important;
+            right: 16px !important;
+          }
           .video-statement-text-wrap {
-            padding: 30px 14px !important; /* 10-15px padding on mobile */
+            padding: 30px 16px !important;
+          }
+          .video-statement-inner {
+            text-align: left !important;
+            align-items: flex-start !important;
           }
           .video-statement-title {
-            font-size: clamp(16px, 4.2vw, 24px) !important;
+            font-size: clamp(16px, 4.4vw, 22px) !important;
             line-height: 1.35 !important;
+            text-align: left !important;
           }
         }
       `}</style>

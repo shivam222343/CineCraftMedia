@@ -46,14 +46,14 @@ export const StudiosBanner: React.FC = () => {
         }}
         className="studios-grid"
       >
-        <div>
-          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '10px', marginBottom: '24px' }}>
-            <CinecraftMediaLogo height={38} />
+        <div className="studios-banner-content">
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '10px', marginBottom: '20px' }}>
+            <CinecraftMediaLogo height={34} />
             <span style={{ display: 'inline-flex', alignItems: 'baseline', gap: '2px' }}>
               <span
                 style={{
                   fontFamily: 'var(--font-script)',
-                  fontSize: '28px',
+                  fontSize: '26px',
                   fontWeight: 400,
                   color: '#ff5121',
                   lineHeight: 1,
@@ -65,7 +65,7 @@ export const StudiosBanner: React.FC = () => {
               <span
                 style={{
                   fontFamily: 'var(--font-heading)',
-                  fontSize: '20px',
+                  fontSize: '18px',
                   fontWeight: 700,
                   color: 'var(--swatch--studios-text, #ffffff)',
                   letterSpacing: '0.3px',
@@ -78,13 +78,14 @@ export const StudiosBanner: React.FC = () => {
           </div>
 
           <h2
+            className="studios-banner-title"
             style={{
               fontFamily: 'var(--font-heading)',
-              fontSize: 'clamp(32px, 4.5vw, 54px)',
+              fontSize: 'clamp(30px, 4.5vw, 54px)',
               fontWeight: 700,
               color: 'var(--swatch--studios-text, #ffffff)',
               lineHeight: 1.15,
-              marginBottom: '24px',
+              marginBottom: '20px',
               letterSpacing: '-1px',
             }}
           >
@@ -96,7 +97,7 @@ export const StudiosBanner: React.FC = () => {
               fontSize: '16px',
               lineHeight: 1.6,
               color: 'var(--swatch--studios-sub, rgba(255, 255, 255, 0.75))',
-              marginBottom: '36px',
+              marginBottom: '32px',
               maxWidth: '520px',
             }}
           >
@@ -104,9 +105,16 @@ export const StudiosBanner: React.FC = () => {
           </p>
 
           <a
-            href={content.studios.ctaLink || '#studios'}
+            href={content.studios.ctaLink || '#footer'}
             target={content.studios.ctaLink?.startsWith('http') ? '_blank' : undefined}
             rel={content.studios.ctaLink?.startsWith('http') ? 'noopener noreferrer' : undefined}
+            onClick={(e) => {
+              const targetHref = content.studios.ctaLink || '#footer';
+              if (targetHref.startsWith('#')) {
+                e.preventDefault();
+                document.getElementById(targetHref.slice(1))?.scrollIntoView({ behavior: 'smooth' });
+              }
+            }}
             style={{
               display: 'inline-flex',
               alignItems: 'center',
@@ -131,7 +139,7 @@ export const StudiosBanner: React.FC = () => {
               e.currentTarget.style.transform = 'translateY(0)';
             }}
           >
-            <span>{content.studios.ctaText}</span>
+            <span>{content.studios.ctaText || 'Get in Touch'}</span>
             <ArrowRightIcon size={18} />
           </a>
         </div>
@@ -146,8 +154,9 @@ export const StudiosBanner: React.FC = () => {
           }}
         >
           <img
+            className="studios-banner-photo"
             src={getAssetDisplayUrl(content.studios.image)}
-            alt="Cinecraft Studios Commercial Project"
+            alt="CineCraft Media Commercial Project"
             style={{
               width: '100%',
               height: '460px',
@@ -161,12 +170,23 @@ export const StudiosBanner: React.FC = () => {
       <style>{`
         @media (max-width: 900px) {
           .studios-banner-section {
-            padding: 70px 14px !important; /* 10-15px mobile border side padding */
+            padding: 64px 16px !important;
           }
           .studios-grid {
             grid-template-columns: 1fr !important;
             gap: 24px !important;
             padding: 0 !important;
+          }
+          .studios-banner-content {
+            text-align: left !important;
+            align-items: flex-start !important;
+          }
+          .studios-banner-title {
+            font-size: 26px !important;
+            letter-spacing: -0.5px !important;
+          }
+          .studios-banner-photo {
+            height: 300px !important;
           }
         }
       `}</style>

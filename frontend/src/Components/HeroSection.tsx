@@ -136,6 +136,7 @@ export const HeroSection: React.FC = () => {
           className="hero-content-wrap"
         >
           <div
+            className="hero-headlines"
             style={{
               textAlign: 'center',
               fontFamily: 'var(--font-heading)',
@@ -149,6 +150,7 @@ export const HeroSection: React.FC = () => {
               {content.hero.line1}
             </h1>
             <div
+              className="hero-script-word"
               style={{
                 fontFamily: 'var(--font-script)',
                 textTransform: 'none',
@@ -237,25 +239,36 @@ export const HeroSection: React.FC = () => {
           .hero-content-wrap {
             width: 100% !important;
             height: auto !important;
-            padding: 14px 14px 120px !important; /* 10-15px mobile border side padding */
+            padding: 14px 16px 88px !important;
+            align-items: flex-start !important;
+            justify-content: flex-start !important;
+          }
+          .hero-headlines {
+            text-align: left !important;
+          }
+          .hero-headlines h1 {
+            font-size: clamp(20px, 5.5vw, 28px) !important;
+          }
+          .hero-headlines .hero-script-word {
+            font-size: clamp(28px, 7.5vw, 38px) !important;
           }
           .hero-bottom-logo {
-            left: 50% !important;
+            left: 0 !important;
             right: auto !important;
-            transform: translateX(-50%) !important;
-            justify-content: center !important;
+            transform: none !important;
+            justify-content: flex-start !important;
             width: 100% !important;
             max-width: 100vw !important;
-            bottom: 24px !important;
-            padding: 0 14px !important; /* 10-15px padding */
+            bottom: 20px !important;
+            padding: 0 16px !important;
             box-sizing: border-box !important;
           }
           .hero-bottom-logo span:first-child {
-            font-size: clamp(52px, 14vw, 85px) !important;
-            transform: translateY(4px) !important;
+            font-size: clamp(40px, 11vw, 62px) !important;
+            transform: translateY(3px) !important;
           }
           .hero-bottom-logo span:last-child {
-            font-size: clamp(40px, 11vw, 65px) !important;
+            font-size: clamp(30px, 8.5vw, 48px) !important;
           }
         }
       `}</style>

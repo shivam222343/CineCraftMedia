@@ -32,6 +32,7 @@ export const WhyLxL: React.FC = () => {
         {/* Left Interactive Accordion */}
         <div>
           <div
+            className="why-eyebrow"
             style={{
               fontFamily: 'var(--font-script)',
               fontSize: '32px',
@@ -42,6 +43,7 @@ export const WhyLxL: React.FC = () => {
             {content.about.eyebrow}
           </div>
           <h2
+            className="why-title"
             style={{
               fontFamily: 'var(--font-heading)',
               fontSize: 'clamp(34px, 4.5vw, 56px)',
@@ -224,12 +226,19 @@ export const WhyLxL: React.FC = () => {
         }
         @media (max-width: 900px) {
           .why-lxl-section {
-            padding: 70px 14px !important; /* 10-15px mobile border side padding */
+            padding: 64px 16px !important;
           }
           .why-lxl-grid {
             grid-template-columns: 1fr !important;
             gap: 24px !important;
             padding: 0 !important;
+            text-align: left !important;
+          }
+          .why-eyebrow {
+            font-size: 26px !important;
+          }
+          .why-title {
+            font-size: 28px !important;
           }
         }
       `}</style>

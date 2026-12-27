@@ -45,23 +45,36 @@ app.use(cookieParser());
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 
+// Trust Render / reverse proxy headers so secure cookies & IP checks work properly
+app.set('trust proxy', 1);
+
 // CORS configuration for Frontend Admin & Public requests
 const allowedOrigins = [
   process.env.CLIENT_URL,
+  'https://cinecraftmedia.in',
+  'https://www.cinecraftmedia.in',
   'https://cinecraftmedia.com',
   'https://www.cinecraftmedia.com',
+  'https://cinecraftmedia.onrender.com',
   'http://localhost:5173',
   'http://127.0.0.1:5173',
   'http://localhost:3000',
-].filter(Boolean);
+]
+  .filter(Boolean)
+  .map((url) => url.replace(/\/+$/, ''));
 
 app.use(
   cors({
     origin: (origin, callback) => {
-      if (!origin || allowedOrigins.includes(origin)) {
+      if (!origin) return callback(null, true);
+      const normalizedOrigin = origin.replace(/\/+$/, '');
+      if (allowedOrigins.includes(normalizedOrigin)) {
         return callback(null, true);
       }
-      return callback(null, true); // Permissive in dev
+      if (process.env.NODE_ENV !== 'production') {
+        return callback(null, true);
+      }
+      return callback(new Error(`Origin ${origin} not allowed by CORS`));
     },
     credentials: true,
   })

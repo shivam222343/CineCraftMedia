@@ -44,24 +44,24 @@ const DEFAULT_SECTIONS_FALLBACK = {
       'From dynamic automotive chase sequences to stadium concerts and brand keynotes, our crew operates at the highest echelon of visual storytelling.',
   },
   studios: {
-    title: 'CINECRAFT STUDIOS COMMERCIAL DIVISION',
+    title: 'WHY CINECRAFT COMMERCIAL DIVISION',
     subtitle:
       'High-concept creative development, branded storytelling, and TV commercials powered by world-class directors and cutting-edge visual effects.',
-    ctaText: 'Inquire for Studio Production',
+    ctaText: 'Get in Touch',
   },
   footer: {
     tagline: 'Pioneering Cinematic Excellence Worldwide.',
-    contactEmail: 'contact@cinecraftmedia.com',
+    contactEmail: 'contact@cinecraftmedia.in',
     contactPhone: '+91 93704 66245',
     address: 'CineCraft Media Complex, India',
     copyrightText: '© 2026 CineCraft Media. All rights reserved.',
   },
   contact: {
     title: 'START YOUR PRODUCTION JOURNEY',
-    subtitle: 'Connect with our production managers and equipment rental specialists.',
-    phone: '+1 (310) 907-5500',
-    email: 'production@cinecraftmedia.com',
-    address: '742 Evergreen Studio Complex, Los Angeles, CA 90028',
+    subtitle: 'Connect with our production managers and production specialists.',
+    phone: '+91 93704 66245',
+    email: 'contact@cinecraftmedia.in',
+    address: 'Kolhapur, Maharashtra, India',
     copyrightText: '© 2026 CineCraft Media. All rights reserved.',
   },
 };
@@ -115,7 +115,7 @@ const normalizeSectionsPayload = (sec) => {
   if (!sections.footer) {
     sections.footer = {
       tagline: 'Pioneering Cinematic Excellence Worldwide.',
-      contactEmail: sections.contact?.email || 'contact@cinecraftmedia.com',
+      contactEmail: sections.contact?.email || 'contact@cinecraftmedia.in',
       contactPhone: sections.contact?.phone || '+91 93704 66245',
       address: sections.contact?.address || 'CineCraft Media Complex, India',
       copyrightText: sections.contact?.copyrightText || '© 2026 CineCraft Media. All rights reserved.',

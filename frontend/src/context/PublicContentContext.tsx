@@ -423,9 +423,9 @@ export const DEFAULT_PUBLIC_SITE_CONTENT: PublicSiteContent = {
   studios: {
     title: 'Campaigns, events and content for brands and creatives that want to shape culture.',
     subtitle:
-      'Through Cinecraft Studios, we bring the same relentless production craft and creative agility to commercial campaigns, music drops, and high-profile brand activations. Built around collaboration, executed by masters.',
-    ctaText: 'Explore Cinecraft Studios',
-    ctaLink: '#studios',
+      'Through CineCraft Media, we bring the same relentless production craft and creative agility to commercial campaigns, music drops, and high-profile brand activations. Built around collaboration, executed by masters.',
+    ctaText: 'Get in Touch',
+    ctaLink: '#footer',
     image: 'media/IMG_9917.JPG.webp',
   },
   equipments: {
@@ -575,7 +575,7 @@ export const DEFAULT_PUBLIC_SITE_CONTENT: PublicSiteContent = {
     tagline:
       '360° creative agency for TV & entertainment. Key art, social campaigns, EPKs & unit photography. One team, from day one.',
     locationTitle: 'Kolhapur',
-    contactEmail: 'hello@cinecraftmedia.com',
+    contactEmail: 'contact@cinecraftmedia.in',
     contactPhone: '+91 93704 66245',
     address: 'Kolhapur, Maharashtra, India',
     copyrightText: 'All rights reserved',
@@ -583,7 +583,7 @@ export const DEFAULT_PUBLIC_SITE_CONTENT: PublicSiteContent = {
       { id: 'ql-1', label: 'Work & Portfolio', href: '#featured-projects' },
       { id: 'ql-2', label: 'Services', href: '#services-stack' },
       { id: 'ql-3', label: 'Why Cinecraft', href: '#why-lxl' },
-      { id: 'ql-4', label: 'Cinecraft Studios', href: '#studios' },
+      { id: 'ql-4', label: 'Get in Touch', href: '#footer' },
     ],
     socialLinks: [
       { id: 'soc-1', platform: 'Instagram', url: 'https://instagram.com' },
@@ -592,12 +592,41 @@ export const DEFAULT_PUBLIC_SITE_CONTENT: PublicSiteContent = {
   },
 };
 
-const CONTENT_STORAGE_KEY = 'ccm_public_site_content_v1';
+const CONTENT_STORAGE_KEY = 'ccm_public_site_content_v2';
 
 // Deep merge persisted partial CMS sections with full structured defaults
 export const mergePublicContent = (raw: any): PublicSiteContent => {
   if (!raw || typeof raw !== 'object') return DEFAULT_PUBLIC_SITE_CONTENT;
   const d = DEFAULT_PUBLIC_SITE_CONTENT;
+
+  const rawEmail = typeof raw.footer?.contactEmail === 'string' ? raw.footer.contactEmail.trim() : '';
+  const normalizedEmail =
+    !rawEmail || /^(hello|contact|production)@cinecraftmedia\.com$/i.test(rawEmail)
+      ? d.footer.contactEmail
+      : rawEmail;
+
+  const rawQuickLinks = Array.isArray(raw.footer?.quickLinks) ? raw.footer.quickLinks : d.footer.quickLinks;
+  const normalizedQuickLinks = rawQuickLinks.map((q: any) => {
+    if (q && (/cinecraft\s*studios|ccm\s*studios/i.test(q.label || '') || q.href === '#studios')) {
+      return { ...q, label: 'Get in Touch', href: '#footer' };
+    }
+    return q;
+  });
+
+  const rawStudios = raw.studios || {};
+  const normalizedStudiosCta =
+    !rawStudios.ctaText || /cinecraft\s*studios/i.test(rawStudios.ctaText)
+      ? d.studios.ctaText
+      : rawStudios.ctaText;
+  const normalizedStudiosLink =
+    !rawStudios.ctaLink || rawStudios.ctaLink === '#studios'
+      ? d.studios.ctaLink
+      : rawStudios.ctaLink;
+  const normalizedStudiosSubtitle =
+    typeof rawStudios.subtitle === 'string' && /through cinecraft studios/i.test(rawStudios.subtitle)
+      ? rawStudios.subtitle.replace(/Through Cinecraft Studios/gi, 'Through CineCraft Media')
+      : rawStudios.subtitle || d.studios.subtitle;
+
   return {
     hero: {
       ...d.hero,
@@ -630,7 +659,10 @@ export const mergePublicContent = (raw: any): PublicSiteContent => {
     },
     studios: {
       ...d.studios,
-      ...(raw.studios || {}),
+      ...rawStudios,
+      subtitle: normalizedStudiosSubtitle,
+      ctaText: normalizedStudiosCta,
+      ctaLink: normalizedStudiosLink,
     },
     equipments: {
       ...d.equipments,
@@ -644,7 +676,8 @@ export const mergePublicContent = (raw: any): PublicSiteContent => {
     footer: {
       ...d.footer,
       ...(raw.footer || {}),
-      quickLinks: Array.isArray(raw.footer?.quickLinks) ? raw.footer.quickLinks : d.footer.quickLinks,
+      contactEmail: normalizedEmail,
+      quickLinks: normalizedQuickLinks,
       socialLinks: Array.isArray(raw.footer?.socialLinks) ? raw.footer.socialLinks : d.footer.socialLinks,
     },
   };

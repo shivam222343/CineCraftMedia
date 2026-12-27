@@ -39,13 +39,13 @@ export const INITIAL_SECTIONS: SectionContent = {
     subtitle: 'End-to-end cinematic solutions tailored for high-profile productions.',
   },
   studios: {
-    title: 'Cinecraft Studios',
+    title: 'Why Cinecraft',
     subtitle: 'Acoustically treated soundstages, virtual production volume, and full grip packages.',
-    ctaText: 'Book Studio Space',
+    ctaText: 'Get in Touch',
   },
   footer: {
     tagline: 'Pioneering Cinematic Excellence Worldwide.',
-    contactEmail: 'contact@cinecraftmedia.com',
+    contactEmail: 'contact@cinecraftmedia.in',
     contactPhone: '+91 93704 66245',
     address: 'CineCraft Media Complex, India',
     copyrightText: '© 2026 CineCraft Media. All rights reserved.',

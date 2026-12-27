@@ -34,6 +34,7 @@ export const FeaturedProjects: React.FC = () => {
             {/* Brand Title: Cursive 'Our' + Bold 'WORK' */}
             <div style={{ marginBottom: '40px' }}>
               <div
+                className="work-eyebrow"
                 style={{
                   fontFamily: 'var(--font-script)',
                   fontSize: '56px',
@@ -47,6 +48,7 @@ export const FeaturedProjects: React.FC = () => {
                 {content.work.eyebrow}
               </div>
               <h2
+                className="work-section-title"
                 style={{
                   fontFamily: 'var(--font-heading)',
                   fontSize: 'clamp(40px, 4vw, 54px)',
@@ -62,7 +64,7 @@ export const FeaturedProjects: React.FC = () => {
             </div>
 
             {/* Vertical Category Filter List */}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+            <div className="work-filters-row" style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
               {CATEGORIES.map((cat) => {
                 const isSelected = safeFilter === cat;
                 return (
@@ -125,7 +127,7 @@ export const FeaturedProjects: React.FC = () => {
                 }}
               >
                 {/* Full Bleed Campaign Visual */}
-                <div style={{ position: 'relative', width: '100%', height: '540px', overflow: 'hidden' }}>
+                <div className="work-card-img-wrap" style={{ position: 'relative', width: '100%', height: '540px', overflow: 'hidden' }}>
                   <img
                     src={getAssetDisplayUrl(project.image)}
                     alt={project.title}
@@ -153,6 +155,7 @@ export const FeaturedProjects: React.FC = () => {
 
                   {/* Typography Content Matching Image 1 */}
                   <div
+                    className="work-card-text-overlay"
                     style={{
                       position: 'absolute',
                       bottom: 0,
@@ -166,6 +169,7 @@ export const FeaturedProjects: React.FC = () => {
                   >
                     {/* Giant Gold Stencil Title (e.g. 'STEAL') */}
                     <div
+                      className="work-stencil-title"
                       style={{
                         fontFamily: 'var(--font-heading)',
                         fontSize: 'clamp(54px, 8.5vw, 105px)',
@@ -330,12 +334,13 @@ export const FeaturedProjects: React.FC = () => {
 
         @media (max-width: 960px) {
           .featured-projects-section {
-            padding: 70px 14px 100px !important; /* 10-15px mobile border side padding */
+            padding: 64px 16px 88px !important;
           }
 
           .work-split-layout {
             flex-direction: column;
             gap: 24px;
+            align-items: flex-start !important;
           }
 
           .work-left-sidebar {
@@ -343,15 +348,47 @@ export const FeaturedProjects: React.FC = () => {
             position: relative;
             top: 0;
             padding: 0 !important;
+            text-align: left !important;
+          }
+
+          .work-eyebrow {
+            font-size: 38px !important;
+          }
+
+          .work-section-title {
+            font-size: 30px !important;
+          }
+
+          .work-filters-row {
+            flex-direction: row !important;
+            flex-wrap: wrap !important;
+            justify-content: flex-start !important;
+            gap: 6px !important;
           }
 
           .work-cards-stack {
             padding: 0 !important;
-            gap: 24px !important;
+            gap: 20px !important;
+            width: 100% !important;
           }
 
           .work-project-card {
             border-radius: 16px !important;
+          }
+
+          .work-card-img-wrap {
+            height: 360px !important;
+          }
+
+          .work-card-text-overlay {
+            padding: 20px 18px !important;
+            text-align: left !important;
+            align-items: flex-start !important;
+          }
+
+          .work-stencil-title {
+            font-size: clamp(32px, 9vw, 48px) !important;
+            letter-spacing: -1px !important;
           }
         }
       `}</style>

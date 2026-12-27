@@ -13,23 +13,64 @@ import { requireAuth } from '../middleware/auth.js';
 
 const router = Router();
 
-// Google OAuth initiate
-router.get(
-  '/google',
+const getDefaultClientUrl = () =>
+  (
+    process.env.CLIENT_URL ||
+    (process.env.NODE_ENV === 'production'
+      ? 'https://cinecraftmedia.in'
+      : 'http://localhost:5173')
+  ).replace(/\/+$/, '');
+
+const ALLOWED_OAUTH_CLIENT_ORIGINS = [
+  process.env.CLIENT_URL,
+  'https://cinecraftmedia.in',
+  'https://www.cinecraftmedia.in',
+  'https://cinecraftmedia.com',
+  'https://www.cinecraftmedia.com',
+  'http://localhost:5173',
+  'http://127.0.0.1:5173',
+  'http://localhost:3000',
+]
+  .filter(Boolean)
+  .map((url) => url.replace(/\/+$/, ''));
+
+const resolveSafeClientUrl = (candidateOrigin) => {
+  if (!candidateOrigin || typeof candidateOrigin !== 'string') {
+    return getDefaultClientUrl();
+  }
+  const normalized = candidateOrigin.trim().replace(/\/+$/, '');
+  return ALLOWED_OAUTH_CLIENT_ORIGINS.includes(normalized)
+    ? normalized
+    : getDefaultClientUrl();
+};
+
+// Google OAuth initiate (captures safe frontend origin in OAuth state for multi-domain support)
+router.get('/google', (req, res, next) => {
+  const safeOrigin = resolveSafeClientUrl(req.query.origin);
+  const state = Buffer.from(JSON.stringify({ origin: safeOrigin })).toString('base64url');
+
   passport.authenticate('google', {
     scope: ['profile', 'email'],
     prompt: 'select_account',
-  })
-);
+    state,
+  })(req, res, next);
+});
 
 // Google OAuth callback with custom handler for pending approvals
 router.get('/google/callback', (req, res, next) => {
+  let stateOrigin = null;
+  if (typeof req.query.state === 'string' && req.query.state.length > 0) {
+    try {
+      const parsed = JSON.parse(Buffer.from(req.query.state, 'base64url').toString('utf8'));
+      stateOrigin = parsed?.origin;
+    } catch {
+      stateOrigin = null;
+    }
+  }
+  const clientUrl = resolveSafeClientUrl(stateOrigin);
+  req.oauthClientUrl = clientUrl;
+
   passport.authenticate('google', { session: false }, (err, user, info) => {
-    const clientUrl =
-      process.env.CLIENT_URL ||
-      (process.env.NODE_ENV === 'production'
-        ? 'https://cinecraftmedia.com'
-        : 'http://localhost:5173');
     if (err) {
       return res.redirect(`${clientUrl}/admin/login?error=${encodeURIComponent(err.message)}`);
     }

@@ -27,12 +27,22 @@ const signToken = (user) => {
   );
 };
 
+const isProduction = process.env.NODE_ENV === 'production';
+
+const getAuthCookieOptions = () => ({
+  httpOnly: true,
+  secure: isProduction,
+  sameSite: isProduction ? 'none' : 'lax',
+  maxAge: 7 * 24 * 60 * 60 * 1000,
+});
+
 export const googleCallback = async (req, res) => {
   const clientUrl =
-    process.env.CLIENT_URL ||
-    (process.env.NODE_ENV === 'production'
-      ? 'https://cinecraftmedia.com'
-      : 'http://localhost:5173');
+    req.oauthClientUrl ||
+    (
+      process.env.CLIENT_URL ||
+      (isProduction ? 'https://cinecraftmedia.in' : 'http://localhost:5173')
+    ).replace(/\/+$/, '');
   try {
     const user = req.user;
     if (!user) {
@@ -42,12 +52,7 @@ export const googleCallback = async (req, res) => {
     const token = signToken(user);
 
     // Set HTTP-Only Cookie
-    res.cookie('cinecraft_token', token, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'lax',
-      maxAge: 7 * 24 * 60 * 60 * 1000,
-    });
+    res.cookie('cinecraft_token', token, getAuthCookieOptions());
 
     const userEmail = (user.email || '').toLowerCase().trim();
     const isPasswordSet = userPasswordStore.has(userEmail) || user.passwordSet === true;
@@ -208,12 +213,7 @@ export const devAdminLogin = async (req, res) => {
 
     const token = signToken(user);
 
-    res.cookie('cinecraft_token', token, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'lax',
-      maxAge: 7 * 24 * 60 * 60 * 1000,
-    });
+    res.cookie('cinecraft_token', token, getAuthCookieOptions());
 
     res.json({
       success: true,
@@ -233,7 +233,11 @@ export const devAdminLogin = async (req, res) => {
 };
 
 export const logout = (req, res) => {
-  res.clearCookie('cinecraft_token');
+  res.clearCookie('cinecraft_token', {
+    httpOnly: true,
+    secure: isProduction,
+    sameSite: isProduction ? 'none' : 'lax',
+  });
   res.json({ success: true, message: 'Logged out successfully.' });
 };
 

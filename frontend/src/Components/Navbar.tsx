@@ -7,7 +7,7 @@ interface NavbarProps {
   onNavigateSection?: (sectionId: string) => void;
 }
 
-type NavKey = 'work' | 'services' | 'studios' | 'about' | 'contact';
+type NavKey = 'work' | 'services' | 'about' | 'contact';
 
 // 8 distinct hand-drawn SVG doodle underline paths
 const DOODLE_PATHS = [
@@ -50,7 +50,7 @@ const AnimatedUnderline: React.FC<AnimatedUnderlineProps> = ({
   isStudiosTheme,
 }) => {
   const pathData = DOODLE_PATHS[variantIndex % DOODLE_PATHS.length];
-  const strokeColor = navKey === 'studios' || isStudiosTheme ? '#055dff' : '#ff5121';
+  const strokeColor = isStudiosTheme ? '#055dff' : '#ff5121';
 
   return (
     <svg
@@ -95,15 +95,13 @@ export const Navbar: React.FC<NavbarProps> = ({ onNavigateSection }) => {
   const [underlineVariants, setUnderlineVariants] = useState<Record<NavKey, number>>({
     work: 0,
     services: 1,
-    studios: 2,
-    about: 3,
-    contact: 4,
+    about: 2,
+    contact: 3,
   });
 
   const [underlineKeys, setUnderlineKeys] = useState<Record<NavKey, number>>({
     work: 0,
     services: 0,
-    studios: 0,
     about: 0,
     contact: 0,
   });
@@ -169,13 +167,10 @@ export const Navbar: React.FC<NavbarProps> = ({ onNavigateSection }) => {
     }
   };
 
-  const isDropdownOpen = activeHover === 'work' || activeHover === 'services' || activeHover === 'studios';
-  const isStudiosTheme = activeHover === 'studios';
+  const isDropdownOpen = activeHover === 'work' || activeHover === 'services';
+  const isStudiosTheme = false;
 
   const getLinkColor = (key: NavKey) => {
-    if (isStudiosTheme) {
-      return activeHover === key ? '#0d1522' : '#5b6978';
-    }
     if (activeHover) {
       return activeHover === key ? '#ff5121' : 'var(--swatch--light-o60)';
     }
@@ -185,6 +180,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onNavigateSection }) => {
   return (
     <>
       <nav
+        className={`lxl-navbar ${scrolled ? 'is-scrolled' : ''}`}
         style={{
           position: 'fixed',
           top: 0,
@@ -201,6 +197,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onNavigateSection }) => {
       >
         {/* Left Brand Logo (fades in on scroll) */}
         <div
+          className="lxl-navbar-brand"
           style={{
             pointerEvents: 'auto',
             paddingTop: '8px',
@@ -218,6 +215,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onNavigateSection }) => {
             {/* "CineCraft" styled text: cursive "Cine" + bold "craft" */}
             <span style={{ display: 'inline-flex', alignItems: 'baseline', gap: '1px' }}>
               <span
+                className="lxl-navbar-script"
                 style={{
                   fontFamily: 'var(--font-script)',
                   fontSize: '22px',
@@ -230,6 +228,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onNavigateSection }) => {
                 Cine
               </span>
               <span
+                className="lxl-navbar-craft"
                 style={{
                   fontFamily: 'var(--font-heading)',
                   fontSize: '16px',
@@ -360,40 +359,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onNavigateSection }) => {
               )}
             </div>
 
-            {/* 3. LxL Studios */}
-            <div
-              style={{ position: 'relative' }}
-              onMouseEnter={() => handleNavMouseEnter('studios')}
-            >
-              <button
-                onClick={(e) => handleLinkClick('studios', e)}
-                style={{
-                  background: 'none',
-                  border: 'none',
-                  cursor: 'pointer',
-                  fontFamily: 'var(--font-heading)',
-                  fontSize: '13.5px',
-                  fontWeight: 700,
-                  letterSpacing: '0.4px',
-                  color: getLinkColor('studios'),
-                  padding: '6px 2px',
-                  transition: 'color 0.2s ease',
-                  outline: 'none',
-                }}
-              >
-                CCM Studios
-              </button>
-              {activeHover === 'studios' && (
-                <AnimatedUnderline
-                  navKey="studios"
-                  variantIndex={underlineVariants.studios}
-                  renderKey={underlineKeys.studios}
-                  isStudiosTheme={isStudiosTheme}
-                />
-              )}
-            </div>
-
-            {/* 4. About */}
+            {/* 3. Why Cinecraft */}
             <div
               style={{ position: 'relative' }}
               onMouseEnter={() => handleNavMouseEnter('about')}
@@ -414,7 +380,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onNavigateSection }) => {
                   outline: 'none',
                 }}
               >
-                About
+                Why Cinecraft
               </button>
               {activeHover === 'about' && (
                 <AnimatedUnderline
@@ -598,17 +564,10 @@ export const Navbar: React.FC<NavbarProps> = ({ onNavigateSection }) => {
               {activeHover === 'services' && (
                 <div>
                   <div style={{ display: 'flex', flexDirection: 'column', marginBottom: '16px' }}>
-                    {[
-                      ...content.services.items.map((srv) => ({
-                        name: srv.title,
-                        target: 'services-stack',
-                        isEquipment: false,
-                      })),
-                      { name: 'EQUIPMENTS ↗', target: 'equipments', isEquipment: true },
-                    ].map((s, idx, arr) => (
+                    {content.services.items.map((srv, idx, arr) => (
                       <div
-                        key={idx}
-                        onClick={(e) => handleLinkClick(s.target, e)}
+                        key={srv.id || idx}
+                        onClick={(e) => handleLinkClick('services-stack', e)}
                         style={{
                           padding: '10px 4px',
                           borderBottom:
@@ -619,7 +578,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onNavigateSection }) => {
                           fontSize: '13px',
                           fontWeight: 700,
                           letterSpacing: '0.8px',
-                          color: s.isEquipment ? '#2dd4bf' : 'var(--swatch--light)',
+                          color: 'var(--swatch--light)',
                           textTransform: 'uppercase',
                           cursor: 'pointer',
                           display: 'flex',
@@ -628,31 +587,15 @@ export const Navbar: React.FC<NavbarProps> = ({ onNavigateSection }) => {
                           transition: 'color 0.2s ease, transform 0.2s ease',
                         }}
                         onMouseEnter={(e) => {
-                          e.currentTarget.style.color = s.isEquipment ? '#5eead4' : '#ff5121';
+                          e.currentTarget.style.color = '#ff5121';
                           e.currentTarget.style.transform = 'translateX(6px)';
                         }}
                         onMouseLeave={(e) => {
-                          e.currentTarget.style.color = s.isEquipment ? '#2dd4bf' : 'var(--swatch--light)';
+                          e.currentTarget.style.color = 'var(--swatch--light)';
                           e.currentTarget.style.transform = 'translateX(0)';
                         }}
                       >
-                        <span>{s.name}</span>
-                        {s.isEquipment && (
-                          <span
-                            style={{
-                              fontSize: '10px',
-                              fontWeight: 800,
-                              letterSpacing: '0.5px',
-                              padding: '2px 8px',
-                              borderRadius: '999px',
-                              backgroundColor: 'rgba(45, 212, 191, 0.15)',
-                              border: '1px solid rgba(45, 212, 191, 0.35)',
-                              color: '#2dd4bf',
-                            }}
-                          >
-                            GEAR
-                          </span>
-                        )}
+                        <span>{srv.title}</span>
                       </div>
                     ))}
                   </div>
@@ -681,107 +624,6 @@ export const Navbar: React.FC<NavbarProps> = ({ onNavigateSection }) => {
                     onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = '#c84822')}
                   >
                     <span>All services</span>
-                    <span style={{ fontSize: '15px' }}>→</span>
-                  </button>
-                </div>
-              )}
-
-              {/* Dropdown Panel 3: Cinecraft Studios */}
-              {activeHover === 'studios' && (
-                <div className="ccm-studios-content-panel" style={{ display: 'flex', flexDirection: 'column' }}>
-                  <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', marginBottom: '14px' }}>
-                    <CinecraftMediaLogo height={28} />
-                    <span style={{ display: 'inline-flex', alignItems: 'baseline', gap: '1px' }}>
-                      <span
-                        style={{
-                          fontFamily: 'var(--font-script)',
-                          fontSize: '22px',
-                          fontWeight: 400,
-                          color: '#ff5121',
-                          lineHeight: 1,
-                          letterSpacing: '-0.5px',
-                        }}
-                      >
-                        Cine
-                      </span>
-                      <span
-                        className="ccm-craft-text"
-                        style={{
-                          fontFamily: 'var(--font-heading)',
-                          fontSize: '16px',
-                          fontWeight: 700,
-                          letterSpacing: '0.3px',
-                          textTransform: 'lowercase',
-                          color: '#0d1522',
-                        }}
-                      >
-                        craft
-                      </span>
-                    </span>
-                  </div>
-
-                  <p
-                    className="ccm-studios-desc"
-                    style={{
-                      fontFamily: 'var(--font-body)',
-                      fontSize: '13px',
-                      lineHeight: '1.55',
-                      marginBottom: '16px',
-                      color: '#28323e',
-                    }}
-                  >
-                    There’s another side to what we do. Through Cinecraft Studios, we bring the same creative craft and production expertise to brands, music and commercial campaigns.
-                  </p>
-
-                  <div
-                    style={{
-                      width: '100%',
-                      height: '350px',
-                      borderRadius: '16px',
-                      overflow: 'hidden',
-                      marginBottom: '16px',
-                      boxShadow: '0 10px 28px rgba(5, 93, 255, 0.15)',
-                      backgroundColor: '#0a101d',
-                      flexShrink: 0,
-                    }}
-                  >
-                    <img
-                      src="/media/VHP07150%20(1).webp"
-                      alt="Cinecraft Studios campaign"
-                      style={{
-                        width: '100%',
-                        height: '100%',
-                        objectFit: 'cover',
-                        objectPosition: 'center',
-                        display: 'block',
-                      }}
-                    />
-                  </div>
-
-                  <button
-                    onClick={(e) => handleLinkClick('studios', e)}
-                    style={{
-                      width: '100%',
-                      padding: '13px 20px',
-                      backgroundColor: '#055dff',
-                      color: '#ffffff',
-                      borderRadius: '9999px',
-                      border: 'none',
-                      fontFamily: 'var(--font-heading)',
-                      fontSize: '13px',
-                      fontWeight: 700,
-                      cursor: 'pointer',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      gap: '8px',
-                      marginBottom: 0,
-                      transition: 'background-color 0.2s ease, transform 0.15s ease',
-                    }}
-                    onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = '#004ee0')}
-                    onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = '#055dff')}
-                  >
-                    <span>Explore Studios</span>
                     <span style={{ fontSize: '15px' }}>→</span>
                   </button>
                 </div>
@@ -893,25 +735,18 @@ export const Navbar: React.FC<NavbarProps> = ({ onNavigateSection }) => {
               </button>
               {servicesAccordionOpen && (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', marginTop: '16px', paddingLeft: '12px' }}>
-                  {[
-                    ...content.services.items.map((srv) => ({
-                      name: srv.title,
-                      target: 'services-stack',
-                      isEquipment: false,
-                    })),
-                    { name: 'Equipments ↗', target: 'equipments', isEquipment: true },
-                  ].map((s, idx) => (
+                  {content.services.items.map((srv, idx) => (
                     <div
-                      key={idx}
-                      onClick={() => handleLinkClick(s.target)}
+                      key={srv.id || idx}
+                      onClick={() => handleLinkClick('services-stack')}
                       style={{
-                        fontSize: '18px',
-                        color: s.isEquipment ? '#2dd4bf' : 'var(--swatch--light-o80)',
-                        fontWeight: s.isEquipment ? 700 : 500,
+                        fontSize: '17px',
+                        color: 'var(--swatch--light-o80)',
+                        fontWeight: 500,
                         cursor: 'pointer',
                       }}
                     >
-                      {s.name}
+                      {srv.title}
                     </div>
                   ))}
                 </div>
@@ -919,35 +754,19 @@ export const Navbar: React.FC<NavbarProps> = ({ onNavigateSection }) => {
             </div>
 
             <button
-              onClick={() => handleLinkClick('studios')}
-              style={{
-                background: 'none',
-                border: 'none',
-                fontFamily: 'var(--font-heading)',
-                fontSize: '28px',
-                fontWeight: 700,
-                textAlign: 'left',
-                color: '#055dff',
-                cursor: 'pointer',
-              }}
-            >
-              Cinecraft Studios
-            </button>
-
-            <button
               onClick={() => handleLinkClick('why-lxl')}
               style={{
                 background: 'none',
                 border: 'none',
                 fontFamily: 'var(--font-heading)',
-                fontSize: '28px',
+                fontSize: '26px',
                 fontWeight: 700,
                 textAlign: 'left',
                 color: 'var(--swatch--light)',
                 cursor: 'pointer',
               }}
             >
-              About
+              Why Cinecraft
             </button>
 
             <button
@@ -1144,6 +963,29 @@ export const Navbar: React.FC<NavbarProps> = ({ onNavigateSection }) => {
         }
 
         @media (max-width: 868px) {
+          .lxl-navbar {
+            padding: 12px 14px !important;
+            align-items: center !important;
+          }
+          .lxl-navbar.is-scrolled {
+            background-color: var(--swatch--panel-bg, rgba(24, 19, 17, 0.88)) !important;
+            backdrop-filter: blur(14px) !important;
+            border-bottom: 1px solid var(--swatch--dark-border, rgba(252, 242, 189, 0.08)) !important;
+          }
+          .lxl-navbar-brand {
+            padding-top: 0 !important;
+          }
+          .lxl-navbar-brand img,
+          .lxl-navbar-brand svg {
+            height: 24px !important;
+            width: auto !important;
+          }
+          .lxl-navbar-script {
+            font-size: 18px !important;
+          }
+          .lxl-navbar-craft {
+            font-size: 13.5px !important;
+          }
           .desktop-nav-card {
             display: none !important;
           }

@@ -13,6 +13,7 @@ import {
   apiGetContent,
   apiGetAssets,
   clearStoredToken,
+  getStoredToken,
   setStoredToken,
   apiGetCurrentUser,
   apiLogout,
@@ -225,7 +226,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBackToPublicSi
       ws = new WebSocket(wsUrl);
 
       ws.onopen = () => {
-        ws?.send(JSON.stringify({ type: 'subscribe_admin' }));
+        ws?.send(JSON.stringify({ type: 'subscribe_admin', token: getStoredToken() }));
       };
 
       ws.onmessage = (event) => {

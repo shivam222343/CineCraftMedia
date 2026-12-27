@@ -1,4 +1,5 @@
 import { WebSocketServer, WebSocket } from 'ws';
+import jwt from 'jsonwebtoken';
 
 let wss = null;
 
@@ -8,13 +9,37 @@ const candidateClients = new Map();
 // adminClients: Set of ws connections
 const adminClients = new Set();
 
+const extractTokenFromCookie = (cookieHeader = '') => {
+  if (!cookieHeader || typeof cookieHeader !== 'string') return null;
+  const match = cookieHeader
+    .split(';')
+    .map((part) => part.trim())
+    .find((part) => part.startsWith('cinecraft_token='));
+  return match ? decodeURIComponent(match.slice('cinecraft_token='.length)) : null;
+};
+
+const verifyAdminSocketToken = (token) => {
+  if (!token || typeof token !== 'string') return null;
+  try {
+    const jwtSecret = process.env.JWT_SECRET || 'super_secret_jwt_key_cinecraft_2026_change_in_production';
+    const decoded = jwt.verify(token, jwtSecret);
+    if (decoded && (decoded.role === 'admin' || decoded.role === 'superadmin')) {
+      return decoded;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+};
+
 export const initSocketServer = (server) => {
   try {
     wss = new WebSocketServer({ server });
 
-    wss.on('connection', (ws) => {
+    wss.on('connection', (ws, req) => {
       let clientEmail = null;
       let isAdmin = false;
+      const cookieToken = extractTokenFromCookie(req?.headers?.cookie || '');
 
       ws.on('message', (message) => {
         try {
@@ -36,13 +61,25 @@ export const initSocketServer = (server) => {
             );
           }
 
-          // Active Admin listening for live access requests
+          // Active Admin listening for live access requests (JWT verified via token or HttpOnly cookie)
           if (data.type === 'subscribe_admin') {
+            const adminUser = verifyAdminSocketToken(data.token || cookieToken);
+            if (!adminUser) {
+              ws.send(
+                JSON.stringify({
+                  type: 'admin_auth_error',
+                  message: 'Unauthorized admin socket subscription.',
+                  timestamp: new Date().toISOString(),
+                })
+              );
+              return;
+            }
             isAdmin = true;
             adminClients.add(ws);
             ws.send(
               JSON.stringify({
                 type: 'admin_subscribed',
+                email: adminUser.email,
                 timestamp: new Date().toISOString(),
               })
             );
