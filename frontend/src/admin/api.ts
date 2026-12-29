@@ -261,6 +261,7 @@ export const apiSetPassword = async (
 
 // 1.1 Notification & Access Approval APIs
 export const apiGetNotifications = async (): Promise<{
+  success?: boolean;
   notifications: AdminNotification[];
   hasUnread: boolean;
   unreadCount: number;
@@ -274,10 +275,11 @@ export const apiGetNotifications = async (): Promise<{
       credentials: 'include',
     });
     if (res.ok) {
-      return await res.json();
+      const data = await res.json();
+      return { success: true, ...data };
     }
   } catch {}
-  return { notifications: [], hasUnread: false, unreadCount: 0 };
+  return { success: false, notifications: [], hasUnread: false, unreadCount: 0 };
 };
 
 export const apiMarkNotificationsRead = async (): Promise<{ success: boolean }> => {
@@ -292,7 +294,7 @@ export const apiMarkNotificationsRead = async (): Promise<{ success: boolean }> 
     });
     if (res.ok) return await res.json();
   } catch {}
-  return { success: true };
+  return { success: false };
 };
 
 export const apiApproveAdminRequest = async (idOrEmail: string): Promise<{ success: boolean; message: string }> => {
@@ -307,7 +309,9 @@ export const apiApproveAdminRequest = async (idOrEmail: string): Promise<{ succe
       body: JSON.stringify({ idOrEmail }),
       credentials: 'include',
     });
-    if (res.ok) return await res.json();
+    const data = await res.json().catch(() => ({}));
+    if (res.ok) return data;
+    return { success: false, message: data.message || 'Failed to approve admin request' };
   } catch {}
   return { success: false, message: 'Failed to approve admin request' };
 };
@@ -324,7 +328,9 @@ export const apiRejectAdminRequest = async (idOrEmail: string): Promise<{ succes
       body: JSON.stringify({ idOrEmail }),
       credentials: 'include',
     });
-    if (res.ok) return await res.json();
+    const data = await res.json().catch(() => ({}));
+    if (res.ok) return data;
+    return { success: false, message: data.message || 'Failed to reject admin request' };
   } catch {}
   return { success: false, message: 'Failed to reject admin request' };
 };
@@ -349,8 +355,9 @@ export const apiSaveTheme = async (theme: ThemeConfig): Promise<{ success: boole
       method: 'PUT',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
+      credentials: 'include',
       body: JSON.stringify({ theme }),
     });
     if (res.ok) {
@@ -373,8 +380,9 @@ export const apiSaveContent = async (sections: SectionContent): Promise<{ succes
       method: 'PUT',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
+      credentials: 'include',
       body: JSON.stringify({ sections }),
     });
     if (res.ok) {

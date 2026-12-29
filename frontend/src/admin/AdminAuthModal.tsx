@@ -19,10 +19,12 @@ export const AdminAuthModal: React.FC<AdminAuthModalProps> = ({ isOpen, onSucces
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  // Track pending request email for live status tracking via WebSocket
+  // Track pending request email across page reloads / offline gaps
   const [pendingEmail, setPendingEmail] = useState<string | null>(() => {
     if (typeof window !== 'undefined') {
-      const stored = sessionStorage.getItem('ccm_pending_request_email');
+      const stored =
+        sessionStorage.getItem('ccm_pending_request_email') ||
+        localStorage.getItem('ccm_pending_request_email');
       if (stored) return stored;
       const params = new URLSearchParams(window.location.search);
       if (params.get('status') === 'pending_approval' || params.get('pending') === 'true') {
@@ -47,6 +49,7 @@ export const AdminAuthModal: React.FC<AdminAuthModalProps> = ({ isOpen, onSucces
       if (params.get('status') === 'pending_approval' && params.get('email')) {
         const email = params.get('email')!;
         sessionStorage.setItem('ccm_pending_request_email', email);
+        localStorage.setItem('ccm_pending_request_email', email);
         setPendingEmail(email);
       }
     }
@@ -61,11 +64,13 @@ export const AdminAuthModal: React.FC<AdminAuthModalProps> = ({ isOpen, onSucces
         email={pendingEmail}
         onApproved={(user) => {
           sessionStorage.removeItem('ccm_pending_request_email');
+          localStorage.removeItem('ccm_pending_request_email');
           setPendingEmail(null);
           onSuccess(user);
         }}
         onCancel={() => {
           sessionStorage.removeItem('ccm_pending_request_email');
+          localStorage.removeItem('ccm_pending_request_email');
           setPendingEmail(null);
           setErrorMessage(null);
         }}
@@ -92,10 +97,12 @@ export const AdminAuthModal: React.FC<AdminAuthModalProps> = ({ isOpen, onSucces
       const res = await apiAdminLogin(cleanEmail, passwordInput);
       if (res.success && res.user) {
         sessionStorage.removeItem('ccm_pending_request_email');
+        localStorage.removeItem('ccm_pending_request_email');
         onSuccess(res.user);
       } else if (res.pendingApproval) {
         // User is not yet approved -> switch to live socket status view!
         sessionStorage.setItem('ccm_pending_request_email', cleanEmail);
+        localStorage.setItem('ccm_pending_request_email', cleanEmail);
         setPendingEmail(cleanEmail);
       } else {
         setErrorMessage(res.message || 'Access denied: Invalid email or password.');
@@ -120,10 +127,12 @@ export const AdminAuthModal: React.FC<AdminAuthModalProps> = ({ isOpen, onSucces
       const res = await apiSubmitAccessRequest(cleanEmail, nameInput.trim());
       if (res.success && res.status === 'approved' && res.user) {
         sessionStorage.removeItem('ccm_pending_request_email');
+        localStorage.removeItem('ccm_pending_request_email');
         onSuccess(res.user);
       } else if (res.success && (res.status === 'pending' || res.pendingApproval)) {
         // Switch to live socket status view!
         sessionStorage.setItem('ccm_pending_request_email', cleanEmail);
+        localStorage.setItem('ccm_pending_request_email', cleanEmail);
         setPendingEmail(cleanEmail);
       } else {
         setErrorMessage(res.message || 'Failed to submit request.');

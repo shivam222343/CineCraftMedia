@@ -1,7 +1,14 @@
 import React, { useState } from 'react';
-import { CinecraftMediaLogo, ArrowRightIcon } from './Icons';
+import { CinecraftMediaLogo, ArrowRightIcon, SocialPlatformIcon } from './Icons';
 import { usePublicContent } from '../context/PublicContentContext';
 import { getAssetDisplayUrl } from '../admin/api';
+
+const normalizeSocialHref = (rawUrl: string): string => {
+  const trimmed = (rawUrl || '').trim();
+  if (!trimmed || trimmed === '#') return '';
+  if (/^https?:\/\//i.test(trimmed)) return trimmed;
+  return `https://${trimmed}`;
+};
 
 export const Footer: React.FC = () => {
   const { content } = usePublicContent();
@@ -10,17 +17,26 @@ export const Footer: React.FC = () => {
   const [submitted, setSubmitted] = useState(false);
   const [showVideoModal, setShowVideoModal] = useState(false);
 
-  const renderSocialLinks = () => (
-    <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
-      {f.socialLinks.map((soc, idx) => {
-        const plat = (soc.platform || '').toLowerCase();
-        return (
+  const activeSocials = (f.socialLinks || [])
+    .map((soc, idx) => ({
+      id: soc.id || `soc-${idx}`,
+      platform: (soc.platform || '').trim(),
+      href: normalizeSocialHref(soc.url),
+    }))
+    .filter((soc) => soc.platform && soc.href);
+
+  const renderSocialLinks = () => {
+    if (activeSocials.length === 0) return null;
+    return (
+      <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
+        {activeSocials.map((soc) => (
           <a
-            key={soc.id || idx}
-            href={soc.url}
+            key={soc.id}
+            href={soc.href}
             target="_blank"
             rel="noopener noreferrer"
             aria-label={soc.platform}
+            title={soc.platform}
             className="footer-social-pill"
             style={{
               color: 'var(--swatch--text-sub)',
@@ -28,8 +44,8 @@ export const Footer: React.FC = () => {
               display: 'inline-flex',
               alignItems: 'center',
               justifyContent: 'center',
-              width: '36px',
-              height: '36px',
+              width: '38px',
+              height: '38px',
               borderRadius: '9999px',
               backgroundColor: 'var(--swatch--light-o10)',
               border: '1px solid var(--swatch--dark-border)',
@@ -48,26 +64,12 @@ export const Footer: React.FC = () => {
               e.currentTarget.style.transform = 'translateY(0)';
             }}
           >
-            {plat.includes('insta') ? (
-              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <rect x="2" y="2" width="20" height="20" rx="5" ry="5"></rect>
-                <path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z"></path>
-                <line x1="17.5" y1="6.5" x2="17.51" y2="6.5"></line>
-              </svg>
-            ) : plat.includes('linked') ? (
-              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M16 8a6 6 0 0 1 6 6v7h-4v-7a2 2 0 0 0-2-2 2 2 0 0 0-2 2v7h-4v-7a6 6 0 0 1 6-6z"></path>
-                <rect x="2" y="9" width="4" height="12"></rect>
-                <circle cx="4" cy="4" r="2"></circle>
-              </svg>
-            ) : (
-              <span style={{ padding: '0 8px' }}>{soc.platform}</span>
-            )}
+            <SocialPlatformIcon platform={soc.platform} size={17} />
           </a>
-        );
-      })}
-    </div>
-  );
+        ))}
+      </div>
+    );
+  };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();

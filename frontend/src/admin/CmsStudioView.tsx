@@ -2,9 +2,10 @@ import React, { useState, useEffect } from 'react';
 import type { ThemeConfig, SectionContent, MediaAsset } from './types';
 import { INITIAL_SECTIONS } from './mockData';
 import { applyCmsThemeToDom } from '../context/ThemeContext';
+import { usePublicContent, type PublicSocialItem } from '../context/PublicContentContext';
+import { SocialPlatformIcon } from '../Components/Icons';
 import {
   apiSaveTheme,
-  apiSaveContent,
   apiUploadAsset,
   apiUploadAssetFile,
   apiDeleteAsset,
@@ -203,9 +204,13 @@ export const CmsStudioView: React.FC<CmsStudioViewProps> = ({
   onSectionsUpdated,
   onAssetsUpdated,
 }) => {
+  const { content: publicContent, updateContent: updatePublicContent } = usePublicContent();
   const [subTab, setSubTab] = useState<'theme' | 'sections' | 'assets'>('theme');
   const [localTheme, setLocalTheme] = useState<ThemeConfig>(theme);
   const [localSections, setLocalSections] = useState<SectionContent>(() => normalizeSections(sections));
+  const [localSocialLinks, setLocalSocialLinks] = useState<PublicSocialItem[]>(
+    () => publicContent.footer.socialLinks || []
+  );
   const [activeSectionKey, setActiveSectionKey] = useState<keyof SectionContent>('hero');
   const [isSaving, setIsSaving] = useState(false);
   const [saveFeedback, setSaveFeedback] = useState<string | null>(null);
@@ -216,6 +221,10 @@ export const CmsStudioView: React.FC<CmsStudioViewProps> = ({
       setLocalSections(normalizeSections(sections));
     }
   }, [sections]);
+
+  useEffect(() => {
+    setLocalSocialLinks(publicContent.footer.socialLinks || []);
+  }, [publicContent.footer.socialLinks]);
 
   // Asset Management State
   const [assetSourceType, setAssetSourceType] = useState<'upload' | 'url'>('upload');
@@ -276,17 +285,56 @@ export const CmsStudioView: React.FC<CmsStudioViewProps> = ({
     setTimeout(() => setSaveFeedback(null), 3500);
   };
 
-  // 3. Persist Content to Backend & Redis
+  // 3. Persist Content to Backend, Redis & Live Public Context without clobbering galleries or social icons
   const handleSaveSections = async () => {
     setIsSaving(true);
     setSaveFeedback(null);
-    const res = await apiSaveContent(localSections);
+    const mergedPublic = {
+      ...publicContent,
+      hero: {
+        ...publicContent.hero,
+        headline: localSections.hero.headline,
+        eyebrow: localSections.hero.eyebrow,
+        subheadline: localSections.hero.subheadline,
+        ctaText: localSections.hero.ctaText,
+        ctaLink: localSections.hero.ctaLink,
+        secondaryCtaText: localSections.hero.secondaryCtaText,
+        secondaryCtaLink: localSections.hero.secondaryCtaLink,
+      },
+      about: {
+        ...publicContent.about,
+        eyebrow: localSections.about.eyebrow,
+        title: localSections.about.title,
+        description: localSections.about.description,
+        bulletPoints: localSections.about.bulletPoints,
+      },
+      services: {
+        ...publicContent.services,
+        subtitle: localSections.services.subtitle,
+      },
+      studios: {
+        ...publicContent.studios,
+        title: localSections.studios.title,
+        subtitle: localSections.studios.subtitle,
+        ctaText: localSections.studios.ctaText,
+      },
+      footer: {
+        ...publicContent.footer,
+        tagline: localSections.footer.tagline,
+        contactEmail: localSections.footer.contactEmail,
+        contactPhone: localSections.footer.contactPhone,
+        address: localSections.footer.address,
+        copyrightText: localSections.footer.copyrightText,
+        socialLinks: localSocialLinks,
+      },
+    };
+    const res = await updatePublicContent(mergedPublic, true);
     setIsSaving(false);
     onSectionsUpdated(localSections);
     setSaveFeedback(
       res.isLive
-        ? 'Section copy published & Redis cache refreshed!'
-        : 'Section copy updated in live preview state.'
+        ? 'Section copy & social links published to live website!'
+        : 'Section copy & social links updated in live preview state.'
     );
     setTimeout(() => setSaveFeedback(null), 3500);
   };
@@ -895,7 +943,7 @@ export const CmsStudioView: React.FC<CmsStudioViewProps> = ({
                         fontFamily: localTheme.fontFamilySecondary,
                       }}
                     >
-                      Book Equipments
+                      Our Services
                     </button>
                   </div>
                 </div>
@@ -1368,6 +1416,68 @@ export const CmsStudioView: React.FC<CmsStudioViewProps> = ({
                       }
                     />
                   </div>
+
+                  {/* Social Media Links Editor */}
+                  <div className="adm-form-group" style={{ marginTop: '8px', paddingTop: '14px', borderTop: '1px solid var(--adm-border)' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
+                      <label className="adm-form-label" style={{ margin: 0 }}>
+                        Social Media Icons &amp; URLs
+                      </label>
+                      <button
+                        type="button"
+                        className="adm-btn adm-btn-secondary"
+                        style={{ padding: '4px 10px', fontSize: '11.5px' }}
+                        onClick={() =>
+                          setLocalSocialLinks([
+                            ...localSocialLinks,
+                            { id: `soc-${Date.now()}`, platform: 'Instagram', url: 'https://instagram.com/' },
+                          ])
+                        }
+                      >
+                        + Add Social Link
+                      </button>
+                    </div>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                      {localSocialLinks.map((soc, idx) => (
+                        <div key={soc.id || idx} style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                          <span style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: '30px', flexShrink: 0 }}>
+                            <SocialPlatformIcon platform={soc.platform} size={15} />
+                          </span>
+                          <input
+                            type="text"
+                            className="adm-input"
+                            style={{ maxWidth: '140px' }}
+                            placeholder="Platform"
+                            value={soc.platform}
+                            onChange={(e) => {
+                              const next = [...localSocialLinks];
+                              next[idx] = { ...next[idx], platform: e.target.value };
+                              setLocalSocialLinks(next);
+                            }}
+                          />
+                          <input
+                            type="url"
+                            className="adm-input"
+                            placeholder="https://..."
+                            value={soc.url}
+                            onChange={(e) => {
+                              const next = [...localSocialLinks];
+                              next[idx] = { ...next[idx], url: e.target.value };
+                              setLocalSocialLinks(next);
+                            }}
+                          />
+                          <button
+                            type="button"
+                            className="adm-btn adm-btn-outline-danger"
+                            style={{ padding: '6px 9px' }}
+                            onClick={() => setLocalSocialLinks(localSocialLinks.filter((_, i) => i !== idx))}
+                          >
+                            ✕
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
                 </div>
               )}
             </div>
@@ -1488,7 +1598,7 @@ export const CmsStudioView: React.FC<CmsStudioViewProps> = ({
                           fontFamily: localTheme.fontFamilySecondary,
                         }}
                       >
-                        {localSections.hero.secondaryCtaText || 'Rent Equipments'}
+                        {localSections.hero.secondaryCtaText || 'Our Services'}
                       </button>
                     </div>
                   </div>
@@ -1633,7 +1743,28 @@ export const CmsStudioView: React.FC<CmsStudioViewProps> = ({
                     <div style={{ fontSize: '11.5px', opacity: 0.6 }}>
                       📍 {localSections.footer?.address || INITIAL_SECTIONS.footer.address}
                     </div>
-                    <div style={{ fontSize: '11px', opacity: 0.4, marginTop: '8px' }}>
+                    <div style={{ display: 'flex', gap: '10px', marginTop: '4px' }}>
+                      {localSocialLinks
+                        .filter((s) => (s.url || '').trim())
+                        .map((s, i) => (
+                          <span
+                            key={s.id || i}
+                            style={{
+                              width: '28px',
+                              height: '28px',
+                              borderRadius: '50%',
+                              border: '1px solid rgba(255,255,255,0.2)',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                            }}
+                            title={s.platform}
+                          >
+                            <SocialPlatformIcon platform={s.platform} size={13} />
+                          </span>
+                        ))}
+                    </div>
+                    <div style={{ fontSize: '11px', opacity: 0.4, marginTop: '4px' }}>
                       {localSections.footer?.copyrightText || INITIAL_SECTIONS.footer.copyrightText}
                     </div>
                   </div>

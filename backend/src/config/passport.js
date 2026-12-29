@@ -2,7 +2,7 @@ import passport from 'passport';
 import { Strategy as GoogleStrategy } from 'passport-google-oauth20';
 import { User } from '../models/User.js';
 import { getIsMongoConnected } from './db.js';
-import { isEmailApproved, createAccessRequest } from '../services/notificationService.js';
+import { isEmailApprovedAsync, createAccessRequest } from '../services/notificationService.js';
 
 export const configurePassport = () => {
   const clientID = process.env.GOOGLE_CLIENT_ID;
@@ -34,10 +34,11 @@ export const configurePassport = () => {
             return done(null, false, { message: 'No email found in Google profile.' });
           }
 
-          // Check if admin is approved
-          if (!isEmailApproved(email)) {
-            // Register access request for existing admins to review & approve
-            createAccessRequest({
+          // Check durable approval across DB Users, AccessRequests, disk fallback, and whitelist
+          const approved = await isEmailApprovedAsync(email);
+          if (!approved) {
+            // Register persistent access request for existing admins to review & approve
+            await createAccessRequest({
               email,
               name: profile.displayName || email.split('@')[0],
               avatar: profile.photos?.[0]?.value || '',
@@ -66,7 +67,8 @@ export const configurePassport = () => {
                 user.name = profile.displayName || user.name;
                 user.avatar = profile.photos?.[0]?.value || user.avatar;
                 user.lastLogin = new Date();
-                user.role = 'admin';
+                user.role = user.role || 'admin';
+                user.isActive = true;
                 await user.save();
               } else {
                 user = await User.create({
@@ -75,6 +77,7 @@ export const configurePassport = () => {
                   name: profile.displayName || 'Admin User',
                   avatar: profile.photos?.[0]?.value || '',
                   role: 'admin',
+                  isActive: true,
                   lastLogin: new Date(),
                 });
               }

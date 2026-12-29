@@ -2,7 +2,7 @@ import jwt from 'jsonwebtoken';
 import { User } from '../models/User.js';
 import { getIsMongoConnected } from '../config/db.js';
 import {
-  isEmailApproved,
+  isEmailApprovedAsync,
   createAccessRequest,
   getAccessRequestStatus,
 } from '../services/notificationService.js';
@@ -139,10 +139,10 @@ export const devAdminLogin = async (req, res) => {
       });
     }
 
-    // Check if email is already approved by existing admins
-    if (!isEmailApproved(targetEmail)) {
-      // Register pending admin access request for existing admin approval
-      createAccessRequest({
+    // Check if email is permanently approved by existing admins or env whitelist
+    if (!(await isEmailApprovedAsync(targetEmail))) {
+      // Register durable pending admin access request for existing admin approval
+      await createAccessRequest({
         email: targetEmail,
         name: targetEmail.split('@')[0],
         source: 'email_login',
@@ -191,8 +191,12 @@ export const devAdminLogin = async (req, res) => {
       }
     }
 
-    // Validate password against stored password or initial default
-    if (password !== storedPassword && password !== DEFAULT_ADMIN_PASSWORD) {
+    // Validate password (personal password once set; initial default only before personal password is set)
+    const passwordMatches = isPasswordSet
+      ? password === storedPassword
+      : password === storedPassword || password === DEFAULT_ADMIN_PASSWORD;
+
+    if (!passwordMatches) {
       return res.status(401).json({
         success: false,
         message: 'Invalid password. Please enter your authorized admin password.',
@@ -253,15 +257,24 @@ export const requestAccess = async (req, res) => {
       });
     }
 
-    if (isEmailApproved(cleanEmail)) {
-      let user = {
-        id: `user-${cleanEmail}`,
+    if (await isEmailApprovedAsync(cleanEmail)) {
+      let dbUser = null;
+      if (getIsMongoConnected()) {
+        try {
+          dbUser = await User.findOne({ email: cleanEmail });
+        } catch {}
+      }
+
+      const user = {
+        id: dbUser?._id?.toString() || `user-${cleanEmail}`,
         email: cleanEmail,
-        name: name || cleanEmail.split('@')[0].toUpperCase(),
-        role: 'admin',
-        avatar: '',
+        name: dbUser?.name || name || cleanEmail.split('@')[0].toUpperCase(),
+        role: dbUser?.role || 'admin',
+        avatar: dbUser?.avatar || '',
+        passwordSet: Boolean(dbUser?.passwordSet || userPasswordStore.has(cleanEmail)),
       };
       const token = signToken(user);
+      res.cookie('cinecraft_token', token, getAuthCookieOptions());
       return res.json({
         success: true,
         status: 'approved',
@@ -271,7 +284,7 @@ export const requestAccess = async (req, res) => {
       });
     }
 
-    const result = createAccessRequest({
+    const result = await createAccessRequest({
       email: cleanEmail,
       name: name || cleanEmail.split('@')[0],
       source: 'portal_request',
@@ -301,20 +314,29 @@ export const checkRequestStatus = async (req, res) => {
       });
     }
 
-    const result = getAccessRequestStatus(cleanEmail);
+    const result = await getAccessRequestStatus(cleanEmail);
 
     let token = null;
     let user = null;
 
-    if (result.status === 'approved' || isEmailApproved(cleanEmail)) {
+    if (result.status === 'approved' || (await isEmailApprovedAsync(cleanEmail))) {
+      let dbUser = null;
+      if (getIsMongoConnected()) {
+        try {
+          dbUser = await User.findOne({ email: cleanEmail });
+        } catch {}
+      }
+
       user = {
-        id: `user-${cleanEmail}`,
+        id: dbUser?._id?.toString() || `user-${cleanEmail}`,
         email: cleanEmail,
-        name: result.request?.name || cleanEmail.split('@')[0].toUpperCase(),
-        role: 'admin',
-        avatar: result.request?.avatar || '',
+        name: dbUser?.name || result.request?.name || cleanEmail.split('@')[0].toUpperCase(),
+        role: dbUser?.role || 'admin',
+        avatar: dbUser?.avatar || result.request?.avatar || '',
+        passwordSet: Boolean(dbUser?.passwordSet || userPasswordStore.has(cleanEmail)),
       };
       token = signToken(user);
+      res.cookie('cinecraft_token', token, getAuthCookieOptions());
     }
 
     res.json({

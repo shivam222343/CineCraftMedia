@@ -96,8 +96,8 @@ export const AdminRequestStatusView: React.FC<AdminRequestStatusViewProps> = ({
 
     connectSocket();
 
-    // 2. High-reliability Polling Fallback (every 3.5 seconds)
-    const pollInterval = setInterval(async () => {
+    // 2. Immediate Check + Online Reconnect Sync + Polling Fallback (every 3.5 seconds)
+    const syncStatusNow = async () => {
       if (isApprovedRef.current) return;
       try {
         const res = await apiCheckRequestStatus(cleanEmail);
@@ -129,10 +129,22 @@ export const AdminRequestStatusView: React.FC<AdminRequestStatusViewProps> = ({
       } catch {
         // Fallback polling network error ignore
       }
-    }, 3500);
+    };
+
+    const handleOnline = () => {
+      syncStatusNow();
+      if (!wsRef.current || wsRef.current.readyState === WebSocket.CLOSED) {
+        connectSocket();
+      }
+    };
+
+    syncStatusNow();
+    window.addEventListener('online', handleOnline);
+    const pollInterval = setInterval(syncStatusNow, 3500);
 
     return () => {
       isMounted = false;
+      window.removeEventListener('online', handleOnline);
       clearInterval(pollInterval);
       if (wsRef.current) {
         wsRef.current.close();

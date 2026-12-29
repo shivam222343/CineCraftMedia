@@ -6,9 +6,10 @@ import {
   type ServiceCardItem,
   type WorkProjectItem,
   type AboutValueItem,
-  type EquipmentPackageItem,
+  type PublicSocialItem,
 } from '../../context/PublicContentContext';
 import { apiUploadAssetFile, getAssetDisplayUrl } from '../api';
+import { SocialPlatformIcon } from '../../Components/Icons';
 
 export type PublicSectionSlug =
   | 'site-hero'
@@ -16,12 +17,23 @@ export type PublicSectionSlug =
   | 'site-work'
   | 'site-about'
   | 'site-studios'
-  | 'site-footer';
+  | 'site-footer'
+  | 'site-social';
 
 interface PublicPagesManagerProps {
   sectionKey: PublicSectionSlug;
   onSwitchSection?: (nextSection: PublicSectionSlug) => void;
 }
+
+const SOCIAL_PLATFORMS = [
+  { label: 'Instagram', defaultUrl: 'https://instagram.com/' },
+  { label: 'LinkedIn', defaultUrl: 'https://linkedin.com/company/' },
+  { label: 'YouTube', defaultUrl: 'https://youtube.com/@' },
+  { label: 'X (Twitter)', defaultUrl: 'https://x.com/' },
+  { label: 'Facebook', defaultUrl: 'https://facebook.com/' },
+  { label: 'Vimeo', defaultUrl: 'https://vimeo.com/' },
+  { label: 'Website', defaultUrl: 'https://cinecraftmedia.in' },
+];
 
 const SECTION_META: Record<PublicSectionSlug, { title: string; subtitle: string; badge: string }> = {
   'site-hero': {
@@ -35,9 +47,9 @@ const SECTION_META: Record<PublicSectionSlug, { title: string; subtitle: string;
     badge: 'Our Services',
   },
   'site-work': {
-    title: 'Work & Portfolio Manager',
-    subtitle: 'Add, edit, categorize, or delete featured case studies and campaign cards on the Our Work section.',
-    badge: 'Our Work',
+    title: 'Work & Events Showcase Manager',
+    subtitle: 'Add, edit, or delete event case studies, event metadata, photo galleries, and video reels displayed on event pages.',
+    badge: 'Events & Work',
   },
   'site-about': {
     title: 'About & Ethos Manager',
@@ -45,14 +57,19 @@ const SECTION_META: Record<PublicSectionSlug, { title: string; subtitle: string;
     badge: 'Why Cinecraft',
   },
   'site-studios': {
-    title: 'Studios & Equipments Manager',
-    subtitle: 'Control the Cinecraft Studios showcase banner and every rental equipment package on /equipments.',
-    badge: 'Studios & /equipments',
+    title: 'Commercial Showcase Banner',
+    subtitle: 'Control the commercial showcase headline, narrative, button CTA, and featured photograph.',
+    badge: 'Showcase Banner',
   },
   'site-footer': {
     title: 'Footer, CTA & Contact Manager',
     subtitle: 'Manage the booking callout banner, WhatsApp number, studio address, quick links, and social media profiles.',
     badge: 'Footer & Contact',
+  },
+  'site-social': {
+    title: 'Social Media Links Manager',
+    subtitle: 'Add, update, reorder, or remove social profiles. Updates sync live to the respective icons & URLs on the public website.',
+    badge: 'Social Media',
   },
 };
 
@@ -142,10 +159,8 @@ export const PublicPagesManager: React.FC<PublicPagesManagerProps> = ({ sectionK
 
   // Ephemeral Add/Edit Helpers
   const [newCategoryName, setNewCategoryName] = useState('');
-  const [newEquipCategory, setNewEquipCategory] = useState('');
   const [editingServiceId, setEditingServiceId] = useState<string | null>(null);
   const [editingProjectId, setEditingProjectId] = useState<string | null>(null);
-  const [editingEquipId, setEditingEquipId] = useState<string | null>(null);
 
   const notify = (msg: string) => {
     setToast(msg);
@@ -490,14 +505,6 @@ export const PublicPagesManager: React.FC<PublicPagesManagerProps> = ({ sectionK
                   onChange={(e) => setDraft({ ...draft, services: { ...draft.services, ctaText: e.target.value } })}
                 />
               </div>
-              <div>
-                <label className="adm-form-label">Equipments Button Label</label>
-                <input
-                  className="adm-input"
-                  value={draft.services.equipmentsBtnText}
-                  onChange={(e) => setDraft({ ...draft, services: { ...draft.services, equipmentsBtnText: e.target.value } })}
-                />
-              </div>
               <div style={{ gridColumn: '1 / -1' }}>
                 <label className="adm-form-label">Section Summary Copy</label>
                 <textarea
@@ -800,16 +807,21 @@ export const PublicPagesManager: React.FC<PublicPagesManagerProps> = ({ sectionK
                 type="button"
                 className="adm-btn adm-btn-primary"
                 onClick={() => {
-                  const id = `project-${Date.now()}`;
+                  const id = `event-${Date.now()}`;
                   const item: WorkProjectItem = {
                     id,
-                    title: 'NEW FEATURED CAMPAIGN',
-                    stencilTitle: 'NEW FILM',
+                    title: 'NEW FEATURED EVENT',
+                    stencilTitle: 'NEW EVENT',
                     category: 'Commercial Production & Drones',
                     image: '/media/work/Valley.webp',
-                    client: 'Brand Client Name',
+                    client: 'Brand / Organizer Name',
+                    location: 'Mumbai / Kolhapur, India',
+                    eventDate: '2026 Edition',
                     services: ['Commercials', 'Drones'],
                     description: 'Full overview of production scope, cinema rigs used, and creative highlights.',
+                    highlights: ['Multi-camera 4K production coverage', 'Licensed FPV & Aerial Drone cinematography'],
+                    galleryImages: ['/media/work/Valley.webp'],
+                    galleryVideos: [],
                   };
                   setDraft({ ...draft, work: { ...draft.work, projects: [item, ...draft.work.projects] } });
                   setEditingProjectId(id);
@@ -972,8 +984,37 @@ export const PublicPagesManager: React.FC<PublicPagesManagerProps> = ({ sectionK
                           />
                         </div>
 
+                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+                          <div>
+                            <label className="adm-form-label">Event Location</label>
+                            <input
+                              className="adm-input"
+                              placeholder="e.g. Aamby Valley Airfield, Lonavala"
+                              value={proj.location || ''}
+                              onChange={(e) => {
+                                const next = [...draft.work.projects];
+                                next[idx] = { ...next[idx], location: e.target.value };
+                                setDraft({ ...draft, work: { ...draft.work, projects: next } });
+                              }}
+                            />
+                          </div>
+                          <div>
+                            <label className="adm-form-label">Event Date / Season</label>
+                            <input
+                              className="adm-input"
+                              placeholder="e.g. Winter 2026"
+                              value={proj.eventDate || ''}
+                              onChange={(e) => {
+                                const next = [...draft.work.projects];
+                                next[idx] = { ...next[idx], eventDate: e.target.value };
+                                setDraft({ ...draft, work: { ...draft.work, projects: next } });
+                              }}
+                            />
+                          </div>
+                        </div>
+
                         <div>
-                          <label className="adm-form-label">Full Case Study Description</label>
+                          <label className="adm-form-label">Full Event Description</label>
                           <textarea
                             rows={3}
                             className="adm-textarea"
@@ -984,6 +1025,162 @@ export const PublicPagesManager: React.FC<PublicPagesManagerProps> = ({ sectionK
                               setDraft({ ...draft, work: { ...draft.work, projects: next } });
                             }}
                           />
+                        </div>
+
+                        <div>
+                          <label className="adm-form-label">Production Highlights (One per line)</label>
+                          <textarea
+                            rows={3}
+                            className="adm-textarea"
+                            placeholder="160+ km/h Cinelifter FPV tracking&#10;Multi-camera RED & Sony FX6 unit"
+                            value={(proj.highlights || []).join('\n')}
+                            onChange={(e) => {
+                              const next = [...draft.work.projects];
+                              next[idx] = {
+                                ...next[idx],
+                                highlights: e.target.value.split('\n').map((s) => s.trim()).filter(Boolean),
+                              };
+                              setDraft({ ...draft, work: { ...draft.work, projects: next } });
+                            }}
+                          />
+                        </div>
+
+                        {/* Event Photo Gallery Editor */}
+                        <div style={{ padding: '14px', borderRadius: '12px', border: '1px solid var(--adm-border)', background: 'var(--adm-surface-light, rgba(255,255,255,0.02))' }}>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
+                            <strong style={{ fontSize: '13px' }}>
+                              Event Image Gallery ({(proj.galleryImages || []).length} Photos)
+                            </strong>
+                            <button
+                              type="button"
+                              className="adm-btn adm-btn-secondary"
+                              style={{ padding: '5px 10px', fontSize: '12px' }}
+                              onClick={() => {
+                                const next = [...draft.work.projects];
+                                const curImgs = Array.isArray(next[idx].galleryImages) ? next[idx].galleryImages! : [];
+                                next[idx] = { ...next[idx], galleryImages: [...curImgs, proj.image || '/media/work/Valley.webp'] };
+                                setDraft({ ...draft, work: { ...draft.work, projects: next } });
+                              }}
+                            >
+                              + Add Gallery Photo
+                            </button>
+                          </div>
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                            {(proj.galleryImages || []).map((imgSrc, imgIdx) => (
+                              <div key={imgIdx} style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: '8px', alignItems: 'end' }}>
+                                <MediaPickerInput
+                                  label={`Photo #${imgIdx + 1}`}
+                                  value={imgSrc}
+                                  section="work"
+                                  itemKey={`${proj.id}-img-${imgIdx}`}
+                                  onChange={(url) => {
+                                    const next = [...draft.work.projects];
+                                    const imgs = [...(next[idx].galleryImages || [])];
+                                    imgs[imgIdx] = url;
+                                    next[idx] = { ...next[idx], galleryImages: imgs };
+                                    setDraft({ ...draft, work: { ...draft.work, projects: next } });
+                                  }}
+                                />
+                                <button
+                                  type="button"
+                                  className="adm-btn adm-btn-outline-danger"
+                                  style={{ padding: '8px 10px' }}
+                                  onClick={() => {
+                                    const next = [...draft.work.projects];
+                                    next[idx] = {
+                                      ...next[idx],
+                                      galleryImages: (next[idx].galleryImages || []).filter((_, j) => j !== imgIdx),
+                                    };
+                                    setDraft({ ...draft, work: { ...draft.work, projects: next } });
+                                  }}
+                                >
+                                  ✕
+                                </button>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+
+                        {/* Event Video Gallery Editor */}
+                        <div style={{ padding: '14px', borderRadius: '12px', border: '1px solid var(--adm-border)', background: 'var(--adm-surface-light, rgba(255,255,255,0.02))' }}>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
+                            <strong style={{ fontSize: '13px' }}>
+                              Event Video Gallery ({(proj.galleryVideos || []).length} Videos)
+                            </strong>
+                            <button
+                              type="button"
+                              className="adm-btn adm-btn-secondary"
+                              style={{ padding: '5px 10px', fontSize: '12px' }}
+                              onClick={() => {
+                                const next = [...draft.work.projects];
+                                const curVids = Array.isArray(next[idx].galleryVideos) ? next[idx].galleryVideos! : [];
+                                next[idx] = {
+                                  ...next[idx],
+                                  galleryVideos: [
+                                    ...curVids,
+                                    {
+                                      id: `vid-${Date.now()}`,
+                                      title: `${proj.title} Highlight Video`,
+                                      url: '/videos/intro.webm',
+                                      poster: proj.image,
+                                    },
+                                  ],
+                                };
+                                setDraft({ ...draft, work: { ...draft.work, projects: next } });
+                              }}
+                            >
+                              + Add Event Video
+                            </button>
+                          </div>
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                            {(proj.galleryVideos || []).map((vid, vidIdx) => (
+                              <div key={vid.id || vidIdx} style={{ display: 'grid', gridTemplateColumns: '0.9fr 1.4fr auto', gap: '8px', alignItems: 'end' }}>
+                                <div>
+                                  <label className="adm-form-label">Video Title</label>
+                                  <input
+                                    className="adm-input"
+                                    value={vid.title}
+                                    onChange={(e) => {
+                                      const next = [...draft.work.projects];
+                                      const vids = [...(next[idx].galleryVideos || [])];
+                                      vids[vidIdx] = { ...vids[vidIdx], title: e.target.value };
+                                      next[idx] = { ...next[idx], galleryVideos: vids };
+                                      setDraft({ ...draft, work: { ...draft.work, projects: next } });
+                                    }}
+                                  />
+                                </div>
+                                <MediaPickerInput
+                                  label={`Video #${vidIdx + 1} (Upload MP4/WebM or YouTube/Vimeo URL)`}
+                                  value={vid.url}
+                                  section="work"
+                                  itemKey={`${proj.id}-vid-${vidIdx}`}
+                                  accept="video/mp4,video/webm,video/*"
+                                  onChange={(url) => {
+                                    const next = [...draft.work.projects];
+                                    const vids = [...(next[idx].galleryVideos || [])];
+                                    vids[vidIdx] = { ...vids[vidIdx], url };
+                                    next[idx] = { ...next[idx], galleryVideos: vids };
+                                    setDraft({ ...draft, work: { ...draft.work, projects: next } });
+                                  }}
+                                />
+                                <button
+                                  type="button"
+                                  className="adm-btn adm-btn-outline-danger"
+                                  style={{ padding: '8px 10px' }}
+                                  onClick={() => {
+                                    const next = [...draft.work.projects];
+                                    next[idx] = {
+                                      ...next[idx],
+                                      galleryVideos: (next[idx].galleryVideos || []).filter((_, j) => j !== vidIdx),
+                                    };
+                                    setDraft({ ...draft, work: { ...draft.work, projects: next } });
+                                  }}
+                                >
+                                  ✕
+                                </button>
+                              </div>
+                            ))}
+                          </div>
                         </div>
                       </div>
                     )}
@@ -1151,18 +1348,17 @@ export const PublicPagesManager: React.FC<PublicPagesManagerProps> = ({ sectionK
       )}
 
       {/* ===================================================================== */}
-      {/* 5. STUDIOS & EQUIPMENTS PAGE MANAGER                                  */}
+      {/* 5. COMMERCIAL SHOWCASE BANNER MANAGER                                 */}
       {/* ===================================================================== */}
       {sectionKey === 'site-studios' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
-          {/* Studios Banner */}
           <div className="adm-card">
             <div className="adm-card-header">
-              <h3>Cinecraft Studios Commercial Banner (Home Section)</h3>
+              <h3>Commercial Showcase Banner (Home Section)</h3>
             </div>
             <div style={{ padding: '24px', display: 'flex', flexDirection: 'column', gap: '14px' }}>
               <div>
-                <label className="adm-form-label">Studios Banner Headline</label>
+                <label className="adm-form-label">Showcase Headline</label>
                 <input
                   className="adm-input"
                   value={draft.studios.title}
@@ -1170,7 +1366,7 @@ export const PublicPagesManager: React.FC<PublicPagesManagerProps> = ({ sectionK
                 />
               </div>
               <div>
-                <label className="adm-form-label">Studios Description</label>
+                <label className="adm-form-label">Showcase Description</label>
                 <textarea
                   rows={3}
                   className="adm-textarea"
@@ -1196,299 +1392,13 @@ export const PublicPagesManager: React.FC<PublicPagesManagerProps> = ({ sectionK
                   />
                 </div>
                 <MediaPickerInput
-                  label="Studios Featured Photo"
+                  label="Featured Photo"
                   value={draft.studios.image}
                   section="studios"
                   itemKey="studios_featured"
                   onChange={(url) => setDraft({ ...draft, studios: { ...draft.studios, image: url } })}
                 />
               </div>
-            </div>
-          </div>
-
-          {/* Equipments Page Header & Categories */}
-          <div className="adm-card">
-            <div className="adm-card-header">
-              <h3>/equipments Page Header &amp; Filter Categories</h3>
-            </div>
-            <div style={{ padding: '24px', display: 'flex', flexDirection: 'column', gap: '14px' }}>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1.5fr 0.8fr', gap: '12px' }}>
-                <div>
-                  <label className="adm-form-label">Eyebrow Script</label>
-                  <input
-                    className="adm-input"
-                    value={draft.equipments.eyebrow}
-                    onChange={(e) => setDraft({ ...draft, equipments: { ...draft.equipments, eyebrow: e.target.value } })}
-                  />
-                </div>
-                <div>
-                  <label className="adm-form-label">Main Hero Title</label>
-                  <input
-                    className="adm-input"
-                    value={draft.equipments.title}
-                    onChange={(e) => setDraft({ ...draft, equipments: { ...draft.equipments, title: e.target.value } })}
-                  />
-                </div>
-                <div>
-                  <label className="adm-form-label">WhatsApp Phone (e.g. 919370466245)</label>
-                  <input
-                    className="adm-input"
-                    value={draft.equipments.whatsappNumber}
-                    onChange={(e) => setDraft({ ...draft, equipments: { ...draft.equipments, whatsappNumber: e.target.value } })}
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="adm-form-label">Equipments Page Subtitle</label>
-                <textarea
-                  rows={2}
-                  className="adm-textarea"
-                  value={draft.equipments.subtitle}
-                  onChange={(e) => setDraft({ ...draft, equipments: { ...draft.equipments, subtitle: e.target.value } })}
-                />
-              </div>
-
-              <div>
-                <label className="adm-form-label">Equipment Category Tabs</label>
-                <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '10px' }}>
-                  {draft.equipments.categories.map((cat) => (
-                    <span key={cat} className="hr-kpi-pill green" style={{ padding: '6px 12px', gap: '8px' }}>
-                      {cat}
-                      {cat !== 'All' && (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setDraft({
-                              ...draft,
-                              equipments: {
-                                ...draft.equipments,
-                                categories: draft.equipments.categories.filter((c) => c !== cat),
-                              },
-                            })
-                          }
-                          style={{ background: 'none', border: 'none', color: '#ef4444', cursor: 'pointer', fontWeight: 700 }}
-                        >
-                          ✕
-                        </button>
-                      )}
-                    </span>
-                  ))}
-                </div>
-                <div style={{ display: 'flex', gap: '8px', maxWidth: '360px' }}>
-                  <input
-                    className="adm-input"
-                    placeholder="Add category (e.g. Grip Trucks)"
-                    value={newEquipCategory}
-                    onChange={(e) => setNewEquipCategory(e.target.value)}
-                  />
-                  <button
-                    type="button"
-                    className="adm-btn adm-btn-secondary"
-                    onClick={() => {
-                      const clean = newEquipCategory.trim();
-                      if (!clean || draft.equipments.categories.includes(clean)) return;
-                      setDraft({
-                        ...draft,
-                        equipments: { ...draft.equipments, categories: [...draft.equipments.categories, clean] },
-                      });
-                      setNewEquipCategory('');
-                    }}
-                  >
-                    + Add
-                  </button>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* Equipment Packages CRUD */}
-          <div className="adm-card">
-            <div className="adm-card-header">
-              <div>
-                <h3 style={{ margin: 0 }}>Rental Equipment Packages ({draft.equipments.items.length} Kits)</h3>
-                <span style={{ fontSize: '12px', color: 'var(--adm-text-muted)' }}>
-                  Add, edit specs, change photos, or delete gear packages listed on /equipments
-                </span>
-              </div>
-              <button
-                type="button"
-                className="adm-btn adm-btn-primary"
-                onClick={() => {
-                  const id = `eq-${Date.now()}`;
-                  const item: EquipmentPackageItem = {
-                    id,
-                    title: 'NEW CINEMA GEAR KIT',
-                    category: 'Cameras',
-                    categoryLabel: 'Cinema Cameras',
-                    image: '/media/equipments/camera.webp',
-                    badge: 'Studio Ready',
-                    specs: ['4K 120fps', 'Full Accessory Kit'],
-                    description: 'Production-ready equipment package available for commercial and feature shoots.',
-                    whatsappMessage: 'Hello Cinecraft Media! I want to inquire about renting the new cinema gear kit.',
-                  };
-                  setDraft({ ...draft, equipments: { ...draft.equipments, items: [item, ...draft.equipments.items] } });
-                  setEditingEquipId(id);
-                }}
-              >
-                + Add Equipment Package
-              </button>
-            </div>
-
-            <div style={{ padding: '20px', display: 'flex', flexDirection: 'column', gap: '14px' }}>
-              {draft.equipments.items.map((eq, idx) => {
-                const isExpanded = editingEquipId === eq.id;
-                return (
-                  <div key={eq.id} className="hr-feed-card">
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                        <img
-                          src={getAssetDisplayUrl(eq.image)}
-                          alt={eq.title}
-                          style={{ width: '56px', height: '42px', objectFit: 'cover', borderRadius: '8px', border: '1px solid var(--adm-border)' }}
-                        />
-                        <div>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                            <strong style={{ fontSize: '14px' }}>{eq.title}</strong>
-                            <span className="hr-kpi-pill green">{eq.category}</span>
-                          </div>
-                          <div style={{ fontSize: '12px', color: 'var(--adm-text-muted)' }}>
-                            {eq.badge} • {eq.specs.length} specs
-                          </div>
-                        </div>
-                      </div>
-
-                      <div style={{ display: 'flex', gap: '6px' }}>
-                        <button
-                          type="button"
-                          className="adm-btn adm-btn-secondary"
-                          style={{ padding: '6px 10px' }}
-                          onClick={() =>
-                            setDraft({ ...draft, equipments: { ...draft.equipments, items: moveItem(draft.equipments.items, idx, -1) } })
-                          }
-                        >
-                          ↑
-                        </button>
-                        <button
-                          type="button"
-                          className="adm-btn adm-btn-secondary"
-                          style={{ padding: '6px 12px' }}
-                          onClick={() => setEditingEquipId(isExpanded ? null : eq.id)}
-                        >
-                          {isExpanded ? 'Done Editing' : '✎ Edit'}
-                        </button>
-                        <button
-                          type="button"
-                          className="adm-btn adm-btn-outline-danger"
-                          style={{ padding: '6px 12px' }}
-                          onClick={() => {
-                            const next = draft.equipments.items.filter((_, i) => i !== idx);
-                            setDraft({ ...draft, equipments: { ...draft.equipments, items: next } });
-                          }}
-                        >
-                          Delete
-                        </button>
-                      </div>
-                    </div>
-
-                    {isExpanded && (
-                      <div style={{ marginTop: '16px', paddingTop: '16px', borderTop: '1px solid var(--adm-border)', display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '12px' }}>
-                          <div>
-                            <label className="adm-form-label">Package Title</label>
-                            <input
-                              className="adm-input"
-                              value={eq.title}
-                              onChange={(e) => {
-                                const next = [...draft.equipments.items];
-                                next[idx] = { ...next[idx], title: e.target.value };
-                                setDraft({ ...draft, equipments: { ...draft.equipments, items: next } });
-                              }}
-                            />
-                          </div>
-                          <div>
-                            <label className="adm-form-label">Filter Category</label>
-                            <select
-                              className="adm-select"
-                              value={eq.category}
-                              onChange={(e) => {
-                                const next = [...draft.equipments.items];
-                                next[idx] = { ...next[idx], category: e.target.value };
-                                setDraft({ ...draft, equipments: { ...draft.equipments, items: next } });
-                              }}
-                            >
-                              {draft.equipments.categories
-                                .filter((c) => c !== 'All')
-                                .map((c) => (
-                                  <option key={c} value={c}>
-                                    {c}
-                                  </option>
-                                ))}
-                            </select>
-                          </div>
-                          <div>
-                            <label className="adm-form-label">Highlight Badge</label>
-                            <input
-                              className="adm-input"
-                              value={eq.badge}
-                              onChange={(e) => {
-                                const next = [...draft.equipments.items];
-                                next[idx] = { ...next[idx], badge: e.target.value };
-                                setDraft({ ...draft, equipments: { ...draft.equipments, items: next } });
-                              }}
-                            />
-                          </div>
-                        </div>
-
-                        <MediaPickerInput
-                          label="Equipment Photo"
-                          value={eq.image}
-                          section="equipments"
-                          itemKey={eq.id}
-                          onChange={(url) => {
-                            const next = [...draft.equipments.items];
-                            next[idx] = { ...next[idx], image: url };
-                            setDraft({ ...draft, equipments: { ...draft.equipments, items: next } });
-                          }}
-                        />
-
-                        <div>
-                          <label className="adm-form-label">Description</label>
-                          <textarea
-                            rows={2}
-                            className="adm-textarea"
-                            value={eq.description}
-                            onChange={(e) => {
-                              const next = [...draft.equipments.items];
-                              next[idx] = { ...next[idx], description: e.target.value };
-                              setDraft({ ...draft, equipments: { ...draft.equipments, items: next } });
-                            }}
-                          />
-                        </div>
-
-                        <div>
-                          <label className="adm-form-label">Specs Tags (Comma Separated)</label>
-                          <input
-                            className="adm-input"
-                            value={eq.specs.join(', ')}
-                            onChange={(e) => {
-                              const next = [...draft.equipments.items];
-                              next[idx] = {
-                                ...next[idx],
-                                specs: e.target.value
-                                  .split(',')
-                                  .map((s) => s.trim())
-                                  .filter(Boolean),
-                              };
-                              setDraft({ ...draft, equipments: { ...draft.equipments, items: next } });
-                            }}
-                          />
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
             </div>
           </div>
         </div>
@@ -1683,7 +1593,12 @@ export const PublicPagesManager: React.FC<PublicPagesManagerProps> = ({ sectionK
 
             <div className="adm-card">
               <div className="adm-card-header">
-                <h3>Social Media Profiles</h3>
+                <div>
+                  <h3 style={{ margin: 0 }}>Social Media Profiles ({draft.footer.socialLinks.length})</h3>
+                  <span style={{ fontSize: '12px', color: 'var(--adm-text-muted)' }}>
+                    Icons and links update automatically on the public footer
+                  </span>
+                </div>
                 <button
                   type="button"
                   className="adm-btn adm-btn-secondary"
@@ -1706,7 +1621,21 @@ export const PublicPagesManager: React.FC<PublicPagesManagerProps> = ({ sectionK
               </div>
               <div style={{ padding: '16px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
                 {draft.footer.socialLinks.map((soc, idx) => (
-                  <div key={soc.id || idx} style={{ display: 'flex', gap: '8px' }}>
+                  <div key={soc.id || idx} style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                    <span
+                      style={{
+                        width: '34px',
+                        height: '34px',
+                        borderRadius: '50%',
+                        border: '1px solid var(--adm-border)',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        flexShrink: 0,
+                      }}
+                    >
+                      <SocialPlatformIcon platform={soc.platform} size={15} />
+                    </span>
                     <input
                       className="adm-input"
                       placeholder="Platform (e.g. Instagram)"
@@ -1745,6 +1674,224 @@ export const PublicPagesManager: React.FC<PublicPagesManagerProps> = ({ sectionK
                     </button>
                   </div>
                 ))}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ===================================================================== */}
+      {/* 7. DEDICATED SOCIAL MEDIA LINKS MANAGER                               */}
+      {/* ===================================================================== */}
+      {sectionKey === 'site-social' && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
+          <div className="adm-card">
+            <div className="adm-card-header" style={{ flexWrap: 'wrap', gap: '12px' }}>
+              <div>
+                <h3 style={{ margin: 0 }}>Connected Social Media Icons &amp; URLs</h3>
+                <span style={{ fontSize: '12px', color: 'var(--adm-text-muted)' }}>
+                  Choose a platform, paste your profile URL, reorder, or remove links — reflected live in the public website icons
+                </span>
+              </div>
+              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                {SOCIAL_PLATFORMS.slice(0, 5).map((preset) => (
+                  <button
+                    key={preset.label}
+                    type="button"
+                    className="adm-btn adm-btn-secondary"
+                    style={{ padding: '6px 12px', fontSize: '12px', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+                    onClick={() => {
+                      const nextItem: PublicSocialItem = {
+                        id: `soc-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+                        platform: preset.label,
+                        url: preset.defaultUrl,
+                      };
+                      setDraft({
+                        ...draft,
+                        footer: {
+                          ...draft.footer,
+                          socialLinks: [...draft.footer.socialLinks, nextItem],
+                        },
+                      });
+                    }}
+                  >
+                    <SocialPlatformIcon platform={preset.label} size={14} />
+                    <span>+ {preset.label}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div style={{ padding: '24px', display: 'flex', flexDirection: 'column', gap: '14px' }}>
+              {draft.footer.socialLinks.length === 0 && (
+                <div style={{ padding: '24px', textAlign: 'center', color: 'var(--adm-text-muted)', border: '1px dashed var(--adm-border)', borderRadius: '12px' }}>
+                  No social links configured yet. Use any preset button above to add Instagram, LinkedIn, YouTube, X, or Facebook.
+                </div>
+              )}
+
+              {draft.footer.socialLinks.map((soc, idx) => (
+                <div
+                  key={soc.id || idx}
+                  className="hr-feed-card"
+                  style={{ display: 'grid', gridTemplateColumns: 'auto 200px 1fr auto', gap: '12px', alignItems: 'end' }}
+                >
+                  <div
+                    style={{
+                      width: '40px',
+                      height: '40px',
+                      borderRadius: '50%',
+                      background: 'rgba(255, 81, 33, 0.12)',
+                      border: '1px solid rgba(255, 81, 33, 0.35)',
+                      color: '#ff5121',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}
+                    title={soc.platform}
+                  >
+                    <SocialPlatformIcon platform={soc.platform} size={18} />
+                  </div>
+
+                  <div>
+                    <label className="adm-form-label">Platform / Icon</label>
+                    <select
+                      className="adm-select"
+                      value={SOCIAL_PLATFORMS.some((p) => p.label.toLowerCase() === (soc.platform || '').toLowerCase()) ? soc.platform : '__custom__'}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        const next = [...draft.footer.socialLinks];
+                        next[idx] = {
+                          ...next[idx],
+                          platform: val === '__custom__' ? 'Website' : val,
+                        };
+                        setDraft({ ...draft, footer: { ...draft.footer, socialLinks: next } });
+                      }}
+                    >
+                      {SOCIAL_PLATFORMS.map((p) => (
+                        <option key={p.label} value={p.label}>
+                          {p.label}
+                        </option>
+                      ))}
+                      <option value="__custom__">Custom Platform</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="adm-form-label">Profile URL</label>
+                    <input
+                      type="url"
+                      className="adm-input"
+                      placeholder="https://instagram.com/yourhandle"
+                      value={soc.url}
+                      onChange={(e) => {
+                        const next = [...draft.footer.socialLinks];
+                        next[idx] = { ...next[idx], url: e.target.value };
+                        setDraft({ ...draft, footer: { ...draft.footer, socialLinks: next } });
+                      }}
+                    />
+                  </div>
+
+                  <div style={{ display: 'flex', gap: '6px' }}>
+                    <button
+                      type="button"
+                      className="adm-btn adm-btn-secondary"
+                      style={{ padding: '8px 10px' }}
+                      onClick={() =>
+                        setDraft({
+                          ...draft,
+                          footer: { ...draft.footer, socialLinks: moveItem(draft.footer.socialLinks, idx, -1) },
+                        })
+                      }
+                    >
+                      ↑
+                    </button>
+                    <button
+                      type="button"
+                      className="adm-btn adm-btn-secondary"
+                      style={{ padding: '8px 10px' }}
+                      onClick={() =>
+                        setDraft({
+                          ...draft,
+                          footer: { ...draft.footer, socialLinks: moveItem(draft.footer.socialLinks, idx, 1) },
+                        })
+                      }
+                    >
+                      ↓
+                    </button>
+                    <button
+                      type="button"
+                      className="adm-btn adm-btn-outline-danger"
+                      style={{ padding: '8px 12px' }}
+                      onClick={() =>
+                        setDraft({
+                          ...draft,
+                          footer: {
+                            ...draft.footer,
+                            socialLinks: draft.footer.socialLinks.filter((_, i) => i !== idx),
+                          },
+                        })
+                      }
+                    >
+                      Delete
+                    </button>
+                  </div>
+                </div>
+              ))}
+
+              <div
+                style={{
+                  marginTop: '8px',
+                  padding: '16px 20px',
+                  borderRadius: '14px',
+                  border: '1px solid var(--adm-border)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  flexWrap: 'wrap',
+                  gap: '14px',
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                  <span style={{ fontSize: '12.5px', fontWeight: 700, color: 'var(--adm-text-muted)' }}>
+                    Live Website Icon Preview:
+                  </span>
+                  <div style={{ display: 'flex', gap: '10px' }}>
+                    {draft.footer.socialLinks
+                      .filter((s) => (s.url || '').trim())
+                      .map((s, i) => (
+                        <a
+                          key={s.id || i}
+                          href={s.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          title={`${s.platform}: ${s.url}`}
+                          style={{
+                            width: '36px',
+                            height: '36px',
+                            borderRadius: '50%',
+                            background: 'rgba(255,255,255,0.06)',
+                            border: '1px solid var(--adm-border)',
+                            color: 'var(--adm-text)',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            textDecoration: 'none',
+                          }}
+                        >
+                          <SocialPlatformIcon platform={s.platform} size={16} />
+                        </a>
+                      ))}
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  className="adm-btn adm-btn-primary"
+                  disabled={saving}
+                  onClick={() => commitChanges(draft, 'Social media links published & live on public site!')}
+                >
+                  {saving ? 'Updating...' : '✓ Update Social Links Live'}
+                </button>
               </div>
             </div>
           </div>

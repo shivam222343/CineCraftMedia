@@ -32,6 +32,9 @@ const fileFilter = (req, file, cb) => {
     'image/gif',
     'application/pdf',
     'video/mp4',
+    'video/webm',
+    'video/quicktime',
+    'video/x-m4v',
   ];
 
   if (allowedMimes.includes(file.mimetype)) {
@@ -45,6 +48,6 @@ export const upload = multer({
   storage,
   fileFilter,
   limits: {
-    fileSize: 25 * 1024 * 1024, // 25 MB max limit
+    fileSize: 50 * 1024 * 1024, // 50 MB max limit for photos & videos
   },
 });

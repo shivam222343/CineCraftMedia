@@ -17,12 +17,12 @@ export const INITIAL_THEME: ThemeConfig = {
 export const INITIAL_SECTIONS: SectionContent = {
   hero: {
     headline: 'WE CRAFT VISIONARY CINEMATIC EXPERIENCES',
-    eyebrow: 'CineCraft Media & Studios',
-    subheadline: 'Next-generation film production, cutting-edge equipment rental, and post-production mastery.',
+    eyebrow: 'CineCraft Media & Production',
+    subheadline: 'Next-generation film production, commercial storytelling, and post-production mastery.',
     ctaText: 'Explore Projects',
     ctaLink: '#featured-projects',
-    secondaryCtaText: 'Rent Equipment',
-    secondaryCtaLink: '/equipments',
+    secondaryCtaText: 'Our Services',
+    secondaryCtaLink: '#services-stack',
   },
   about: {
     eyebrow: 'Why CineCraft',

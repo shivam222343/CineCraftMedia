@@ -2,7 +2,11 @@ import React, { useState } from 'react';
 import { usePublicContent, type WorkProjectItem } from '../context/PublicContentContext';
 import { getAssetDisplayUrl } from '../admin/api';
 
-export const FeaturedProjects: React.FC = () => {
+interface FeaturedProjectsProps {
+  onSelectEvent?: (projectId: string) => void;
+}
+
+export const FeaturedProjects: React.FC<FeaturedProjectsProps> = ({ onSelectEvent }) => {
   const { content } = usePublicContent();
   const PROJECTS = content.work.projects;
   const CATEGORIES = content.work.categories;
@@ -105,7 +109,13 @@ export const FeaturedProjects: React.FC = () => {
             {filtered.map((project) => (
               <div
                 key={project.id}
-                onClick={() => setActiveProject(project)}
+                onClick={() => {
+                  if (onSelectEvent) {
+                    onSelectEvent(project.id);
+                  } else {
+                    setActiveProject(project);
+                  }
+                }}
                 className="work-project-card"
                 style={{
                   position: 'relative',
@@ -210,6 +220,23 @@ export const FeaturedProjects: React.FC = () => {
                       }}
                     >
                       {project.category}
+                    </div>
+                    <div
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '6px',
+                        marginTop: '12px',
+                        fontSize: '12px',
+                        fontFamily: 'var(--font-heading)',
+                        fontWeight: 700,
+                        color: '#ff5121',
+                        letterSpacing: '0.5px',
+                        textTransform: 'uppercase',
+                      }}
+                    >
+                      <span>View Event &amp; Gallery</span>
+                      <span>&rarr;</span>
                     </div>
                   </div>
                 </div>

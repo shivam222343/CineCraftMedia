@@ -1,7 +1,8 @@
 import jwt from 'jsonwebtoken';
+import mongoose from 'mongoose';
 import { User } from '../models/User.js';
 import { getIsMongoConnected } from '../config/db.js';
-import { isEmailApproved } from '../services/notificationService.js';
+import { isEmailApprovedAsync } from '../services/notificationService.js';
 
 export const requireAuth = async (req, res, next) => {
   try {
@@ -23,16 +24,24 @@ export const requireAuth = async (req, res, next) => {
 
     const jwtSecret = process.env.JWT_SECRET || 'super_secret_jwt_key_cinecraft_2026_change_in_production';
     const decoded = jwt.verify(token, jwtSecret);
+    const decodedEmail = (decoded.email || '').toLowerCase().trim();
 
-    // Verify user still exists and is an authorized admin
+    // Resolve user safely whether token id is a Mongo ObjectId or synthetic offline id
     let user = null;
     if (getIsMongoConnected()) {
       try {
-        user = await User.findById(decoded.id);
+        if (decoded.id && mongoose.Types.ObjectId.isValid(String(decoded.id))) {
+          user = await User.findById(decoded.id);
+        }
+        if (!user && decodedEmail) {
+          user = await User.findOne({ email: decodedEmail });
+        }
       } catch {
-        user = decoded;
+        user = null;
       }
-    } else {
+    }
+
+    if (!user) {
       user = decoded;
     }
 
@@ -40,20 +49,22 @@ export const requireAuth = async (req, res, next) => {
       return res.status(401).json({ success: false, message: 'User account not found.' });
     }
 
-    // Role-based access control (RBAC) check against ALLOWED_ADMIN_EMAILS and dynamic approval set
-    const userEmail = (user.email || '').toLowerCase().trim();
-    if (!isEmailApproved(userEmail)) {
-      const allowedEmails = (process.env.ALLOWED_ADMIN_EMAILS || '')
-        .split(',')
-        .map((e) => e.trim().toLowerCase())
-        .filter(Boolean);
+    if (user.isActive === false) {
+      return res.status(403).json({
+        success: false,
+        message: 'Admin account is deactivated. Please contact an administrator.',
+      });
+    }
 
-      if (allowedEmails.length > 0 && !allowedEmails.includes(userEmail)) {
-        return res.status(403).json({
-          success: false,
-          message: `Forbidden: Email ${user.email} is not authorized. An active administrator must approve access.`,
-        });
-      }
+    // Durable RBAC check: ALLOWED_ADMIN_EMAILS, DB approved admin User, DB AccessRequest, or disk store
+    const userEmail = (user.email || decodedEmail || '').toLowerCase().trim();
+    const isApproved = await isEmailApprovedAsync(userEmail);
+
+    if (!isApproved) {
+      return res.status(403).json({
+        success: false,
+        message: `Forbidden: Email ${user.email || decodedEmail} is not authorized. An active administrator must approve access.`,
+      });
     }
 
     req.user = user;

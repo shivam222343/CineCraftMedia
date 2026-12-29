@@ -458,7 +458,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onNavigateSection }) => {
                     {content.work.projects.map((p, i) => (
                       <div
                         key={p.id || i}
-                        onClick={(e) => handleLinkClick('featured-projects', e)}
+                        onClick={(e) => handleLinkClick(`event:${p.id}`, e)}
                         style={{
                           display: 'flex',
                           alignItems: 'center',
@@ -680,24 +680,25 @@ export const Navbar: React.FC<NavbarProps> = ({ onNavigateSection }) => {
             inset: 0,
             zIndex: 999,
             backgroundColor: 'var(--swatch--body-bg, #1e1816)',
-            padding: '90px 28px 40px',
+            padding: '82px 24px 32px',
             display: 'flex',
             flexDirection: 'column',
             justifyContent: 'space-between',
             overflowY: 'auto',
           }}
         >
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
             <button
               onClick={() => handleLinkClick('featured-projects')}
               style={{
                 background: 'none',
                 border: 'none',
                 fontFamily: 'var(--font-heading)',
-                fontSize: '28px',
-                fontWeight: 700,
+                fontSize: '18px',
+                fontWeight: 600,
                 textAlign: 'left',
                 color: 'var(--swatch--light)',
+                padding: '4px 0',
                 cursor: 'pointer',
               }}
             >
@@ -715,10 +716,11 @@ export const Navbar: React.FC<NavbarProps> = ({ onNavigateSection }) => {
                   background: 'none',
                   border: 'none',
                   fontFamily: 'var(--font-heading)',
-                  fontSize: '28px',
-                  fontWeight: 700,
+                  fontSize: '18px',
+                  fontWeight: 600,
                   textAlign: 'left',
                   color: 'var(--swatch--light)',
+                  padding: '4px 0',
                   cursor: 'pointer',
                 }}
               >
@@ -727,20 +729,20 @@ export const Navbar: React.FC<NavbarProps> = ({ onNavigateSection }) => {
                   style={{
                     transform: servicesAccordionOpen ? 'rotate(180deg)' : 'none',
                     transition: 'transform 0.2s ease',
-                    fontSize: '20px',
+                    fontSize: '13px',
                   }}
                 >
                   ▼
                 </span>
               </button>
               {servicesAccordionOpen && (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', marginTop: '16px', paddingLeft: '12px' }}>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginTop: '10px', paddingLeft: '12px' }}>
                   {content.services.items.map((srv, idx) => (
                     <div
                       key={srv.id || idx}
                       onClick={() => handleLinkClick('services-stack')}
                       style={{
-                        fontSize: '17px',
+                        fontSize: '14px',
                         color: 'var(--swatch--light-o80)',
                         fontWeight: 500,
                         cursor: 'pointer',
@@ -759,10 +761,11 @@ export const Navbar: React.FC<NavbarProps> = ({ onNavigateSection }) => {
                 background: 'none',
                 border: 'none',
                 fontFamily: 'var(--font-heading)',
-                fontSize: '26px',
-                fontWeight: 700,
+                fontSize: '18px',
+                fontWeight: 600,
                 textAlign: 'left',
                 color: 'var(--swatch--light)',
+                padding: '4px 0',
                 cursor: 'pointer',
               }}
             >
@@ -775,10 +778,11 @@ export const Navbar: React.FC<NavbarProps> = ({ onNavigateSection }) => {
                 background: 'none',
                 border: 'none',
                 fontFamily: 'var(--font-heading)',
-                fontSize: '28px',
-                fontWeight: 700,
+                fontSize: '18px',
+                fontWeight: 600,
                 textAlign: 'left',
                 color: 'var(--swatch--light)',
+                padding: '4px 0',
                 cursor: 'pointer',
               }}
             >
@@ -786,8 +790,8 @@ export const Navbar: React.FC<NavbarProps> = ({ onNavigateSection }) => {
             </button>
           </div>
 
-          <div style={{ paddingTop: '32px', borderTop: '1px solid rgba(252, 242, 189, 0.1)' }}>
-            <div style={{ color: 'var(--swatch--light-o60)', fontSize: '13px', lineHeight: 1.6 }}>
+          <div style={{ paddingTop: '20px', borderTop: '1px solid rgba(252, 242, 189, 0.1)' }}>
+            <div style={{ color: 'var(--swatch--light-o60)', fontSize: '12px', lineHeight: 1.6 }}>
               360° creative agency for TV &amp; entertainment.
               <br />
               Kolhapur &bull; Maharashtra &bull; Worldwide

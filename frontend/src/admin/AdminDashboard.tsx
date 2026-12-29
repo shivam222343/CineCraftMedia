@@ -54,6 +54,7 @@ export type AdminTab =
   | 'site-about'
   | 'site-studios'
   | 'site-footer'
+  | 'site-social'
   | 'ccm-studio'
   | 'dashboard'
   | 'workforce'
@@ -77,8 +78,9 @@ const TAB_CONFIG: Record<
   'site-services': { label: 'Services', path: '/admin/site-services', title: 'Services Manager', group: 'Public Website' },
   'site-work': { label: 'Work / Portfolio', path: '/admin/site-work', title: 'Work Showcase', group: 'Public Website' },
   'site-about': { label: 'About / Ethos', path: '/admin/site-about', title: 'About Section', group: 'Public Website' },
-  'site-studios': { label: 'Studios & Gear', path: '/admin/site-studios', title: 'Studios & Equipments', group: 'Public Website' },
+  'site-studios': { label: 'Showcase Banner', path: '/admin/site-studios', title: 'Commercial Showcase Banner', group: 'Public Website' },
   'site-footer': { label: 'Footer & Contact', path: '/admin/site-footer', title: 'Footer & Contact', group: 'Public Website' },
+  'site-social': { label: 'Social Media', path: '/admin/site-social', title: 'Social Media Links', group: 'Public Website' },
   'ccm-studio': { label: 'CCM Studio', path: '/admin/ccm-studio', title: 'CCM Studio Theme', group: 'Public Website' },
   dashboard: { label: 'Dashboard', path: '/admin/dashboard', title: 'HROne Dashboard', group: 'HROne Suite' },
   workforce: { label: 'Workforce', path: '/admin/workforce', title: 'Workforce & Directory', group: 'HROne Suite' },
@@ -99,6 +101,7 @@ const parseTabFromPath = (path: string): AdminTab => {
   if (clean.endsWith('/site-about')) return 'site-about';
   if (clean.endsWith('/site-studios')) return 'site-studios';
   if (clean.endsWith('/site-footer')) return 'site-footer';
+  if (clean.endsWith('/site-social')) return 'site-social';
   if (clean.endsWith('/ccm-studio') || clean.endsWith('/cms') || clean.endsWith('/studio')) return 'ccm-studio';
   if (clean.endsWith('/workforce') || clean.endsWith('/employees') || clean.endsWith('/directory')) return 'workforce';
   if (clean.endsWith('/attendance') || clean.endsWith('/shifts')) return 'attendance';
@@ -117,7 +120,8 @@ const isPublicSectionTab = (tab: AdminTab): tab is PublicSectionSlug =>
   tab === 'site-work' ||
   tab === 'site-about' ||
   tab === 'site-studios' ||
-  tab === 'site-footer';
+  tab === 'site-footer' ||
+  tab === 'site-social';
 
 export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBackToPublicSite }) => {
   const { theme: activeTheme, toggleTheme } = useTheme();
@@ -267,14 +271,15 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBackToPublicSi
     contentBodyRef.current?.scrollTo({ top: 0, behavior: 'instant' });
   }, []);
 
-  // Polling notifications every 8 seconds
+  // Polling notifications every 8 seconds once authenticated (never wipe state on transient failure)
   useEffect(() => {
+    if (!currentUser) return;
     let active = true;
 
     const fetchNotifs = async () => {
       try {
         const res = await apiGetNotifications();
-        if (active && res && res.notifications) {
+        if (active && res && res.success && Array.isArray(res.notifications)) {
           setNotifications(res.notifications);
           setHasUnread(res.hasUnread);
         }
@@ -289,7 +294,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBackToPublicSi
       active = false;
       clearInterval(interval);
     };
-  }, []);
+  }, [currentUser]);
 
   // URL synchronization & popstate handling
   useEffect(() => {
@@ -435,6 +440,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBackToPublicSi
     } catch {}
     clearStoredToken();
     sessionStorage.removeItem('ccm_pending_request_email');
+    localStorage.removeItem('ccm_pending_request_email');
     setCurrentUser(null);
     window.history.replaceState({}, document.title, '/admin/login');
   };
@@ -595,7 +601,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBackToPublicSi
               <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path>
               <circle cx="12" cy="13" r="4"></circle>
             </svg>
-            <span className="adm-nav-text">Studios &amp; Equipments</span>
+            <span className="adm-nav-text">Showcase Banner</span>
           </button>
 
           <button
@@ -607,6 +613,20 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBackToPublicSi
               <circle cx="12" cy="10" r="3"></circle>
             </svg>
             <span className="adm-nav-text">Footer &amp; Contact</span>
+          </button>
+
+          <button
+            className={`adm-nav-item ${activeTab === 'site-social' ? 'active' : ''}`}
+            onClick={() => handleTabClick('site-social')}
+          >
+            <svg className="adm-nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+              <circle cx="18" cy="5" r="3"></circle>
+              <circle cx="6" cy="12" r="3"></circle>
+              <circle cx="18" cy="19" r="3"></circle>
+              <line x1="8.59" y1="13.51" x2="15.42" y2="17.49"></line>
+              <line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line>
+            </svg>
+            <span className="adm-nav-text">Social Media</span>
           </button>
 
           <button

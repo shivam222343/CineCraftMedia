@@ -4,13 +4,11 @@ import { ThemeToggle } from './ThemeToggle';
 
 interface NotFoundPageProps {
   onBackToHome: () => void;
-  onNavigateEquipments: () => void;
   onNavigateAdmin: () => void;
 }
 
 export const NotFoundPage: React.FC<NotFoundPageProps> = ({
   onBackToHome,
-  onNavigateEquipments,
   onNavigateAdmin,
 }) => {
   return (
@@ -313,32 +311,6 @@ export const NotFoundPage: React.FC<NotFoundPageProps> = ({
             }}
           >
             🎬 Return to Set (Home)
-          </button>
-
-          <button
-            onClick={onNavigateEquipments}
-            style={{
-              padding: '14px 24px',
-              backgroundColor: 'transparent',
-              color: 'currentColor',
-              border: '1px solid rgba(255, 255, 255, 0.25)',
-              borderRadius: 'var(--adm-radius, 8px)',
-              fontWeight: 600,
-              fontSize: '14px',
-              fontFamily: 'var(--font-body)',
-              cursor: 'pointer',
-              transition: 'background-color 0.15s ease, border-color 0.15s ease',
-            }}
-            onMouseEnter={(e) => {
-              e.currentTarget.style.backgroundColor = 'rgba(255, 255, 255, 0.08)';
-              e.currentTarget.style.borderColor = 'var(--swatch--brand)';
-            }}
-            onMouseLeave={(e) => {
-              e.currentTarget.style.backgroundColor = 'transparent';
-              e.currentTarget.style.borderColor = 'rgba(255, 255, 255, 0.25)';
-            }}
-          >
-            🎥 Explore Equipments
           </button>
 
           <button

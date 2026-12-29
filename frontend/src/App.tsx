@@ -10,21 +10,30 @@ import { StudiosBanner } from './Components/StudiosBanner';
 import { Footer } from './Components/Footer';
 import { PageTransition } from './Components/PageTransition';
 import { WhatsAppButton } from './Components/WhatsAppButton';
-import { EquipmentsPage } from './Components/EquipmentsPage';
+import { EventDetailPage } from './Components/EventDetailPage';
 import { AdminDashboard } from './admin/AdminDashboard';
 import { ThemeProvider, useTheme } from './context/ThemeContext';
 import { PublicContentProvider } from './context/PublicContentContext';
 import { ThemeToggle } from './Components/ThemeToggle';
 import { NotFoundPage } from './Components/NotFoundPage';
 
-type AppRoute = 'home' | 'equipments' | 'admin' | 'not-found';
+type AppRoute = 'home' | 'event-detail' | 'admin' | 'not-found';
 
 const resolveRoute = (pathname: string): AppRoute => {
   const cleanPath = pathname.toLowerCase().replace(/\/+$/, '') || '/';
   if (cleanPath === '/' || cleanPath === '/home') return 'home';
   if (cleanPath === '/admin' || cleanPath.startsWith('/admin/')) return 'admin';
-  if (cleanPath === '/equipments' || cleanPath.startsWith('/equipments/')) return 'equipments';
+  if (cleanPath.startsWith('/events/') && cleanPath.slice('/events/'.length).length > 0) return 'event-detail';
   return 'not-found';
+};
+
+const resolveEventId = (pathname: string): string => {
+  const cleanPath = pathname.replace(/\/+$/, '');
+  const lower = cleanPath.toLowerCase();
+  if (lower.startsWith('/events/')) {
+    return decodeURIComponent(cleanPath.slice('/events/'.length));
+  }
+  return '';
 };
 
 // Default Color themes for each nav destination's organic stroke transition
@@ -36,7 +45,7 @@ const SECTION_TRANSITION_COLORS: Record<string, string> = {
   'footer': '#163f2b', // Deep Forest Emerald
   'hero': '#ff5121',
   'home': '#ff5121',
-  'equipments': '#0d9488', // Deep Cinema Teal / Cyan transition for Equipments
+  'event-detail': '#ff5121',
   'admin': '#ff5121',
 };
 
@@ -47,6 +56,12 @@ function AppContent() {
       return resolveRoute(window.location.pathname);
     }
     return 'home';
+  });
+  const [selectedEventId, setSelectedEventId] = useState<string>(() => {
+    if (typeof window !== 'undefined') {
+      return resolveEventId(window.location.pathname);
+    }
+    return '';
   });
 
   const [transitionState, setTransitionState] = useState<{
@@ -63,6 +78,7 @@ function AppContent() {
   useEffect(() => {
     const handlePopState = () => {
       setCurrentRoute(resolveRoute(window.location.pathname));
+      setSelectedEventId(resolveEventId(window.location.pathname));
       window.scrollTo({ top: 0, behavior: 'instant' });
     };
 
@@ -88,8 +104,9 @@ function AppContent() {
   }, [currentRoute]);
 
   const handleNavigate = (sectionId: string) => {
+    const isNavigatingToEvent = sectionId.startsWith('event:');
     let transitionColor = SECTION_TRANSITION_COLORS[sectionId] || cmsTheme?.colorPrimary || '#ff5121';
-    if (sectionId === 'hero' || sectionId === 'home' || sectionId === 'featured-projects' || sectionId === 'admin') {
+    if (sectionId === 'hero' || sectionId === 'home' || sectionId === 'featured-projects' || sectionId === 'admin' || isNavigatingToEvent) {
       transitionColor = cmsTheme?.colorPrimary || '#ff5121';
     } else if (sectionId === 'studios') {
       transitionColor = cmsTheme?.colorAccentBlue || '#055dff';
@@ -104,16 +121,19 @@ function AppContent() {
 
     // At full coverage (920ms): jump to target section / route behind the color curtain
     setTimeout(() => {
-      const isNavigatingToEquipments = sectionId === 'equipments';
-
-      if (isNavigatingToEquipments) {
-        setCurrentRoute('equipments');
-        if (window.location.pathname !== '/equipments') {
-          window.history.pushState({}, '', '/equipments');
+      if (isNavigatingToEvent) {
+        const nextEventId = sectionId.slice('event:'.length);
+        setSelectedEventId(nextEventId);
+        setCurrentRoute('event-detail');
+        const targetPath = `/events/${encodeURIComponent(nextEventId)}`;
+        if (window.location.pathname !== targetPath) {
+          window.history.pushState({}, '', targetPath);
         }
+        window.scrollTo({ top: 0, behavior: 'instant' });
       } else {
-        // If navigating away from equipments or 404 back to home
-        if (currentRoute === 'equipments' || currentRoute === 'not-found') {
+        // If navigating away from event detail or 404 back to home
+        const returningFromSubpage = currentRoute === 'event-detail' || currentRoute === 'not-found';
+        if (returningFromSubpage) {
           setCurrentRoute('home');
           if (window.location.pathname !== '/') {
             window.history.pushState({}, '', '/');
@@ -124,7 +144,7 @@ function AppContent() {
           window.scrollTo({ top: 0, behavior: 'instant' });
         } else {
           // Wait for home DOM to mount before scrolling
-          const delay = (currentRoute === 'equipments' || currentRoute === 'not-found') ? 60 : 0;
+          const delay = returningFromSubpage ? 60 : 0;
           setTimeout(() => {
             const targetEl = document.getElementById(sectionId);
             if (targetEl) {
@@ -167,10 +187,15 @@ function AppContent() {
             window.scrollTo({ top: 0, behavior: 'instant' });
           }}
         />
-      ) : currentRoute === 'equipments' ? (
+      ) : currentRoute === 'event-detail' ? (
         <>
-          {/* Standalone Equipments Page (/equipments) */}
-          <EquipmentsPage onBackToHome={() => handleNavigate('home')} />
+          {/* Dedicated Event Showcase Page (/events/:id) */}
+          <EventDetailPage
+            eventId={selectedEventId}
+            onBackToWork={() => handleNavigate('featured-projects')}
+            onBackToHome={() => handleNavigate('home')}
+            onSelectEvent={(id) => handleNavigate(`event:${id}`)}
+          />
 
           {/* Floating Interactive WhatsApp Inquiry Button */}
           <WhatsAppButton />
@@ -185,13 +210,6 @@ function AppContent() {
               window.history.pushState({}, '', '/');
             }
             setCurrentRoute('home');
-            window.scrollTo({ top: 0, behavior: 'instant' });
-          }}
-          onNavigateEquipments={() => {
-            if (window.location.pathname !== '/equipments') {
-              window.history.pushState({}, '', '/equipments');
-            }
-            setCurrentRoute('equipments');
             window.scrollTo({ top: 0, behavior: 'instant' });
           }}
           onNavigateAdmin={() => {
@@ -214,10 +232,10 @@ function AppContent() {
           <VideoScrollSection />
 
           {/* Services Card Stacking Deck */}
-          <CardStackSection onNavigateEquipments={() => handleNavigate('equipments')} />
+          <CardStackSection />
 
           {/* Featured Entertainment Projects Showcase */}
-          <FeaturedProjects />
+          <FeaturedProjects onSelectEvent={(id) => handleNavigate(`event:${id}`)} />
 
           {/* About & Ethos Section */}
           <WhyLxL />

@@ -20,12 +20,12 @@ const DEFAULT_THEME_FALLBACK = {
 const DEFAULT_SECTIONS_FALLBACK = {
   hero: {
     headline: 'WE CRAFT VISIONARY CINEMATIC EXPERIENCES',
-    eyebrow: 'CineCraft Media & Studios',
-    subheadline: 'Next-generation film production, cutting-edge equipment rental, and post-production mastery.',
+    eyebrow: 'CineCraft Media & Production',
+    subheadline: 'Next-generation film production, commercial storytelling, and post-production mastery.',
     ctaText: 'Explore Projects',
     ctaLink: '#featured-projects',
-    secondaryCtaText: 'Rent Equipment',
-    secondaryCtaLink: '/equipments',
+    secondaryCtaText: 'Our Services',
+    secondaryCtaLink: '#services-stack',
   },
   about: {
     eyebrow: 'Why CineCraft',
@@ -64,6 +64,20 @@ const DEFAULT_SECTIONS_FALLBACK = {
     address: 'Kolhapur, Maharashtra, India',
     copyrightText: '© 2026 CineCraft Media. All rights reserved.',
   },
+};
+
+const isPlainObject = (val) => val !== null && typeof val === 'object' && !Array.isArray(val);
+
+const deepMergeObjects = (target = {}, source = {}) => {
+  const result = { ...target };
+  for (const [key, value] of Object.entries(source)) {
+    if (isPlainObject(value) && isPlainObject(result[key])) {
+      result[key] = deepMergeObjects(result[key], value);
+    } else {
+      result[key] = value;
+    }
+  }
+  return result;
 };
 
 // In-Memory fallback store for seamless dev/offline operation
@@ -296,7 +310,7 @@ export const updateContent = async (req, res) => {
             settings.sections && typeof settings.sections.toObject === 'function'
               ? settings.sections.toObject()
               : settings.sections || {};
-          settings.sections = { ...currentSections, ...sectionsUpdate };
+          settings.sections = deepMergeObjects(currentSections, sectionsUpdate);
           settings.markModified('sections');
           if (userId) {
             settings.updatedBy = userId;
@@ -309,11 +323,11 @@ export const updateContent = async (req, res) => {
           typeof updatedSections.toObject === 'function' ? updatedSections.toObject() : { ...updatedSections };
       } catch (dbErr) {
         console.warn('[CMS DB Warning] Content persist failed, updating memory:', dbErr.message);
-        memorySettings.sections = { ...memorySettings.sections, ...sectionsUpdate };
+        memorySettings.sections = deepMergeObjects(memorySettings.sections, sectionsUpdate);
         updatedSections = memorySettings.sections;
       }
     } else {
-      memorySettings.sections = { ...memorySettings.sections, ...sectionsUpdate };
+      memorySettings.sections = deepMergeObjects(memorySettings.sections, sectionsUpdate);
       updatedSections = memorySettings.sections;
     }
 

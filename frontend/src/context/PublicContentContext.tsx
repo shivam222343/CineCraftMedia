@@ -19,6 +19,13 @@ export interface ServiceCardItem {
   deliverables: string[];
 }
 
+export interface EventVideoItem {
+  id: string;
+  title: string;
+  url: string;
+  poster?: string;
+}
+
 export interface WorkProjectItem {
   id: string;
   title: string;
@@ -28,6 +35,11 @@ export interface WorkProjectItem {
   client: string;
   services: string[];
   description: string;
+  location?: string;
+  eventDate?: string;
+  highlights?: string[];
+  galleryImages?: string[];
+  galleryVideos?: EventVideoItem[];
 }
 
 export interface AboutValueItem {
@@ -35,18 +47,6 @@ export interface AboutValueItem {
   title: string;
   subtitle: string;
   description: string;
-}
-
-export interface EquipmentPackageItem {
-  id: string;
-  title: string;
-  category: string;
-  categoryLabel: string;
-  image: string;
-  badge: string;
-  specs: string[];
-  description: string;
-  whatsappMessage: string;
 }
 
 export interface PublicLinkItem {
@@ -91,7 +91,6 @@ export interface PublicSiteContent {
     title: string;
     subtitle: string;
     ctaText: string;
-    equipmentsBtnText: string;
     items: ServiceCardItem[];
   };
   work: {
@@ -116,18 +115,6 @@ export interface PublicSiteContent {
     ctaText: string;
     ctaLink: string;
     image: string;
-  };
-  equipments: {
-    eyebrow: string;
-    title: string;
-    subtitle: string;
-    bannerEyebrow: string;
-    bannerTitle: string;
-    bannerDescription: string;
-    bannerCtaText: string;
-    whatsappNumber: string;
-    categories: string[];
-    items: EquipmentPackageItem[];
   };
   footer: {
     calloutThumbnail: string;
@@ -160,13 +147,13 @@ export const DEFAULT_PUBLIC_SITE_CONTENT: PublicSiteContent = {
     brandPrefix: 'Cine',
     brandSuffix: 'craft',
     headline: 'WE CRAFT VISIONARY CINEMATIC EXPERIENCES',
-    eyebrow: 'CineCraft Media & Studios',
+    eyebrow: 'CineCraft Media & Production',
     subheadline:
-      'Next-generation film production, cutting-edge equipment rental, and post-production mastery.',
+      'Next-generation film production, commercial storytelling, and post-production mastery.',
     ctaText: 'Explore Projects',
     ctaLink: '#featured-projects',
-    secondaryCtaText: 'Rent Equipment',
-    secondaryCtaLink: '/equipments',
+    secondaryCtaText: 'Our Services',
+    secondaryCtaLink: '#services-stack',
     slides: [
       { id: 'slide-1', src: '/media/VHP07150.webp', alt: 'Cinecraft Media Behind The Scenes' },
       { id: 'slide-2', src: '/media/IMG_8964.webp', alt: 'Cinecraft Media Cinematic Shoot' },
@@ -194,7 +181,6 @@ export const DEFAULT_PUBLIC_SITE_CONTENT: PublicSiteContent = {
     subtitle:
       'From concept through to delivery, we create and produce campaigns that are thoughtful, collaborative, and built to land across every touchpoint.',
     ctaText: 'All services',
-    equipmentsBtnText: 'Equipments',
     items: [
       {
         id: 'photography',
@@ -315,8 +301,35 @@ export const DEFAULT_PUBLIC_SITE_CONTENT: PublicSiteContent = {
         image: '/media/work/Valley.webp',
         client: 'The Valley Run Drag Racing',
         services: ['Automotive', 'Racing', 'Drones'],
+        location: 'Aamby Valley Airfield, Lonavala',
+        eventDate: 'Annual Motorsport Edition',
         description:
           'High-octane drag racing and automotive festival coverage featuring high-speed FPV drone tracking, precision trackside cinema cameras, and viral cinematic aftermovies.',
+        highlights: [
+          '160+ km/h Cinelifter FPV pursuit tracking down the quarter-mile airstrip',
+          'Multi-camera RED & Sony FX6 trackside unit coverage',
+          'Same-day social reels turnaround & full theatrical aftermovie',
+        ],
+        galleryImages: [
+          '/media/work/Valley.webp',
+          '/media/DSC02230.webp',
+          '/media/VHP07150.webp',
+          '/media/DJI_20241130130924_0004_D.webp',
+        ],
+        galleryVideos: [
+          {
+            id: 'tvr-vid-1',
+            title: 'The Valley Run Official Aftermovie',
+            url: '/videos/intro.webm',
+            poster: '/media/work/Valley.webp',
+          },
+          {
+            id: 'tvr-vid-2',
+            title: 'FPV Strip Tracking Highlights',
+            url: '/showreel.mp4',
+            poster: '/media/DSC02230.webp',
+          },
+        ],
       },
       {
         id: 'fast-and-fabulous',
@@ -326,8 +339,35 @@ export const DEFAULT_PUBLIC_SITE_CONTENT: PublicSiteContent = {
         image: '/media/work/fast_and_fabulous.jpg',
         client: 'Fast & Fabulous',
         services: ['Automotive', 'Drones'],
+        location: 'Mumbai – Lonavala Expressway Corridor',
+        eventDate: 'Winter Supercar Showcase',
         description:
           'Ultra-exclusive supercar rally and lifestyle automotive festival captured with car-to-car rolling rigs, high-altitude drone tracking, and cinematic aftermovies showcasing exotic horsepower.',
+        highlights: [
+          'Stabilized vehicle-mounted Hydra Alien car-to-car rolling cinematography',
+          'Licensed aerial gimbal tracking across mountain ghats',
+          'Curated paddock lifestyle photography & vertical social edits',
+        ],
+        galleryImages: [
+          '/media/work/fast_and_fabulous.jpg',
+          '/media/VHP07118.webp',
+          '/media/VHP07253.webp',
+          '/media/VHP07326.webp',
+        ],
+        galleryVideos: [
+          {
+            id: 'faf-vid-1',
+            title: 'Supercar Convoy Lead Film',
+            url: '/showreel.mp4',
+            poster: '/media/work/fast_and_fabulous.jpg',
+          },
+          {
+            id: 'faf-vid-2',
+            title: 'Paddock & Rolling Rig Cuts',
+            url: '/videos/intro.webm',
+            poster: '/media/VHP07118.webp',
+          },
+        ],
       },
       {
         id: 'indian-supercross',
@@ -337,8 +377,29 @@ export const DEFAULT_PUBLIC_SITE_CONTENT: PublicSiteContent = {
         image: '/media/work/supercross_racing.jpg',
         client: 'Indian Supercross Racing League (ISRL)',
         services: ['Racing', 'Drones', 'Live Events'],
+        location: 'Pune & Ahmedabad Stadium Arenas',
+        eventDate: 'Championship Season',
         description:
           "India's premier international stadium supercross dirt bike championship. Massive dirt jumps, floodlit stadium pyrotechnics, and high-speed FPV chasing riders mid-air.",
+        highlights: [
+          'Floodlit stadium night-shoot low-light cinema coverage',
+          'Live FPV proximity dives over triple dirt jumps',
+          'Broadcast highlight packages, rider promos & arena stills',
+        ],
+        galleryImages: [
+          '/media/work/supercross_racing.jpg',
+          '/media/services/fpv_drone.jpg',
+          '/media/services/commercial_drone.jpg',
+          '/media/IMG_8964.webp',
+        ],
+        galleryVideos: [
+          {
+            id: 'isrl-vid-1',
+            title: 'Stadium Supercross FPV Chases',
+            url: '/videos/intro.webm',
+            poster: '/media/work/supercross_racing.jpg',
+          },
+        ],
       },
       {
         id: 'deccan-hill-run',
@@ -348,8 +409,29 @@ export const DEFAULT_PUBLIC_SITE_CONTENT: PublicSiteContent = {
         image: '/media/work/deccan_hill_run.jpg',
         client: 'Deccan Hill Run',
         services: ['Racing', 'Drones', 'Live Events'],
+        location: 'Western Ghats, Maharashtra',
+        eventDate: 'Monsoon Trail Edition',
         description:
           'Iconic mountain marathon winding through the misty ghats of the Western Ghats. Sweeping high-altitude drone perspectives, athlete tracking, and inspirational cinematic recap films.',
+        highlights: [
+          'Dawn aerial vistas through high-altitude Western Ghats mist',
+          'Mobile gimbal units following lead marathon packs along hairpins',
+          'Atmospheric Sound Design & documentary-style event recap',
+        ],
+        galleryImages: [
+          '/media/work/deccan_hill_run.jpg',
+          '/media/DJI_20241130130924_0004_D.webp',
+          '/media/IMG_8964.webp',
+          '/media/Group.webp',
+        ],
+        galleryVideos: [
+          {
+            id: 'dhr-vid-1',
+            title: 'Western Ghats Event Film',
+            url: '/showreel.mp4',
+            poster: '/media/work/deccan_hill_run.jpg',
+          },
+        ],
       },
       {
         id: 'automotive-commercials',
@@ -359,8 +441,29 @@ export const DEFAULT_PUBLIC_SITE_CONTENT: PublicSiteContent = {
         image: '/media/work/automotive_commercials.jpg',
         client: 'Brixton Motorcycles & Turtle Wax',
         services: ['Commercials', 'Automotive'],
+        location: 'Mumbai & Kolhapur Production Stages',
+        eventDate: 'Commercial Campaign Series',
         description:
           'Bespoke brand commercial campaigns for Brixton Motorcycles and Turtle Wax detailing. Precision studio lighting, dynamic rolling shots, macro liquid physics, and theatrical color grading.',
+        highlights: [
+          'Macro high-speed commercial cinematography at 120fps',
+          'Precision RGBWW studio lighting & ACES DaVinci color pipeline',
+          'Multi-aspect ratio TVC + digital launch ad suite',
+        ],
+        galleryImages: [
+          '/media/work/automotive_commercials.jpg',
+          '/media/services/cinematography.jpg',
+          '/media/services/photography.jpg',
+          '/media/IMG_9917.JPG.webp',
+        ],
+        galleryVideos: [
+          {
+            id: 'ac-vid-1',
+            title: 'Commercial Showreel Edit',
+            url: '/videos/intro.webm',
+            poster: '/media/work/automotive_commercials.jpg',
+          },
+        ],
       },
       {
         id: 'concerts',
@@ -370,8 +473,35 @@ export const DEFAULT_PUBLIC_SITE_CONTENT: PublicSiteContent = {
         image: '/media/work/Sunburn.webp',
         client: 'Global Concert Tours & Festival Promoters',
         services: ['Concerts', 'Live Events', 'Drones'],
+        location: 'Mumbai, Goa, Hyderabad & Kolhapur',
+        eventDate: '2025 – 2026 Live Tour Calendar',
         description:
           'Mega-scale live concert coverage across Asia and India: Bryan Adams India Tour (Goa & Hyderabad), Lollapalooza Mumbai, Sunburn Festival, and Hello Seoul K-Pop Festival. Multi-cam broadcast, drone fly-overs, and electrifying aftermovies.',
+        highlights: [
+          'Multi-cam festival stage & crowd energy capture across 40,000+ attendees',
+          'Aerial pyrotechnic fly-overs and artist green-room EPK coverage',
+          'Real-time social cutdowns delivered during live tour dates',
+        ],
+        galleryImages: [
+          '/media/work/Sunburn.webp',
+          '/media/work/Lollapalooza_2k25.webp',
+          '/media/services/event_management.jpg',
+          '/media/services/videography.jpg',
+        ],
+        galleryVideos: [
+          {
+            id: 'con-vid-1',
+            title: 'Festival & Live Tour Aftermovie',
+            url: '/videos/intro.webm',
+            poster: '/media/work/Sunburn.webp',
+          },
+          {
+            id: 'con-vid-2',
+            title: 'Stage & Crowd Aerial Reel',
+            url: '/showreel.mp4',
+            poster: '/media/work/Lollapalooza_2k25.webp',
+          },
+        ],
       },
     ],
   },
@@ -428,141 +558,6 @@ export const DEFAULT_PUBLIC_SITE_CONTENT: PublicSiteContent = {
     ctaLink: '#footer',
     image: 'media/IMG_9917.JPG.webp',
   },
-  equipments: {
-    eyebrow: 'Production Gear & Rental Fleet',
-    title: 'CINEMA-GRADE EQUIPMENT.',
-    subtitle:
-      'Industry-standard cinema cameras, heavy-lift drones, anamorphic glass, professional field audio, and high-output lighting. Maintained to pristine condition, flight-ready for demanding commercials, festivals, and cinematic productions.',
-    bannerEyebrow: 'Custom Gear & Crew Packages',
-    bannerTitle: 'NEED SPECIFIC PRODUCTION GEAR OR COMPLETE CREW?',
-    bannerDescription:
-      'We supply customized equipment kits with licensed operators, DPs, gaffers, and drone pilots tailored specifically to your production budget and schedule.',
-    bannerCtaText: 'Book Custom Equipment Package',
-    whatsappNumber: '919370466245',
-    categories: ['All', 'Cameras', 'Drones', 'Lenses', 'Lighting', 'Audio', 'Stabilization'],
-    items: [
-      {
-        id: 'cinema-cameras',
-        title: 'RED & SONY CINEMA PACKAGES',
-        category: 'Cameras',
-        categoryLabel: 'Cinema Cameras',
-        image: '/media/equipments/camera.webp',
-        badge: '6K Full-Frame RAW',
-        specs: [
-          'Sony FX6 & FX3 Cinema Line',
-          'RED V-Raptor / Komodo-X',
-          'Dual Native ISO Low-Light',
-          '4K 120fps / 16+ Stops DR',
-          'Teradek Wireless Transmitters',
-          'SmallHD High-Bright Monitors',
-        ],
-        description:
-          'Turnkey production-ready cinema camera packages paired with custom V-mount power distribution, wireless video transmission, and follow-focus systems for high-end commercials and narrative films.',
-        whatsappMessage:
-          "Hello Cinecraft Media! I'm interested in inquiring about your Cinema Camera Packages for an upcoming shoot. Could you provide availability and rental rates?",
-      },
-      {
-        id: 'drone-fleet',
-        title: 'CINEMA DRONES & FPV LIFTERS',
-        category: 'Drones',
-        categoryLabel: 'Aerial Drones',
-        image: '/media/equipments/drones.webp',
-        badge: '8K ProRes RAW / DGCA Certified',
-        specs: [
-          'DJI Inspire 3 Full-Frame 8K',
-          'DJI Mavic 3 Cine ProRes',
-          'Custom 6S FPV Cinelifter Rigs',
-          'Dual Master Wheels & Pilots',
-          'RTK Centimeter GPS Precision',
-          '15km O3 Pro Video Transmission',
-        ],
-        description:
-          'High-altitude, licensed aerial cinematography fleet with dual-operator capabilities. Capable of high-speed automotive pursuit, tight fly-throughs, and majestic cinematic landscape coverage.',
-        whatsappMessage:
-          "Hello Cinecraft Media! I'd like to book / inquire about your Cinema Drone Fleet and licensed pilots for an upcoming aerial production.",
-      },
-      {
-        id: 'anamorphic-primes',
-        title: 'ANAMORPHIC & CINE PRIME LENSES',
-        category: 'Lenses',
-        categoryLabel: 'Optics & Lenses',
-        image: '/media/equipments/lenses.jpg',
-        badge: 'T1.5 Ultra-Fast / Anamorphic',
-        specs: [
-          'Cooke & Zeiss Cine Primes',
-          '1.6x / 1.8x Full-Frame Anamorphic',
-          'T1.5 - T2.0 Fast Apertures',
-          'Uniform 95mm Front Diameter',
-          'Organic Flare & Creamy Bokeh',
-          'Standard 0.8 Mod Focus Gears',
-        ],
-        description:
-          'Hand-selected cinema optics that impart character, signature horizontal anamorphic flares, and exquisite roll-off to give every production a timeless silver-screen look.',
-        whatsappMessage:
-          "Hello Cinecraft Media! I'm interested in inquiring about your Cine Prime & Anamorphic Lens packages for our upcoming production.",
-      },
-      {
-        id: 'studio-lighting',
-        title: 'HIGH-OUTPUT LED & STUDIO LIGHTING',
-        category: 'Lighting',
-        categoryLabel: 'Lighting & Grip',
-        image: '/media/equipments/lighting.jpg',
-        badge: '1200W Daylight & Full RGBWW',
-        specs: [
-          'Aputure 1200d Pro & 600c RGBWW',
-          'Nanlite Pavotubes & Skypanels',
-          'Light Dome 150 & Snapgrids',
-          'Heavy-Duty C-Stands & Boom Arms',
-          'Sidus Link Wireless DMX Control',
-          'Flicker-Free High-Speed 1000fps',
-        ],
-        description:
-          'High-CRI studio and location lighting kits designed for cinematic skin tones, daylight simulation, and dynamic RGB color effects on demanding commercial sets.',
-        whatsappMessage:
-          'Hello Cinecraft Media! I would like to inquire about your Cinema Lighting & Grip equipment packages.',
-      },
-      {
-        id: 'field-audio',
-        title: 'MULTI-TRACK FIELD AUDIO & MICS',
-        category: 'Audio',
-        categoryLabel: 'Sound & Audio',
-        image: '/media/equipments/audio.jpg',
-        badge: '32-Bit Float / Broadcast Sound',
-        specs: [
-          'Sound Devices Multi-Track Recorder',
-          'Sennheiser D6000 & G4 Wireless Kits',
-          'Sanken COS-11D Broadcast Lavaliers',
-          'Sennheiser MKH416 Shotgun Mic',
-          'Carbon Fiber Boom Pole & Windjammer',
-          'Ambient Timecode Sync Boxes',
-        ],
-        description:
-          'Zero-clipping location sound gear engineered for crystal-clear dialogue, ambient soundscapes, and flawless multi-camera timecode synchronization.',
-        whatsappMessage:
-          'Hello Cinecraft Media! I would like to inquire about your Professional Audio and Location Sound gear.',
-      },
-      {
-        id: 'stabilizers-rigs',
-        title: '3-AXIS GIMBALS & CAR PURSUIT RIGS',
-        category: 'Stabilization',
-        categoryLabel: 'Stabilization',
-        image: '/media/DSC02230.webp',
-        badge: '30 lbs Payload / Vehicle Mount',
-        specs: [
-          'DJI Ronin 2 Professional Gimbal',
-          'DJI RS3 Pro Combo Kit',
-          'Tilta Hydra Alien Car Mount',
-          'Ready Rig GS Pro with ProArms',
-          'Wireless Force Pro & Joystick',
-          'Vibration Isolator & Speed Rail',
-        ],
-        description:
-          'Heavy-payload motion stabilization for tracking shots, running operators, and high-speed car pursuit filming with zero camera shake.',
-        whatsappMessage:
-          "Hello Cinecraft Media! I'm reaching out regarding your Gimbal Stabilizers and Vehicle Mount rigs for our shoot.",
-      },
-    ],
-  },
   footer: {
     calloutThumbnail: '/media/Group.webp',
     calloutPrefix: 'GOT A PRODUCTION COMING UP? LET’S DO SOMETHING ',
@@ -592,7 +587,7 @@ export const DEFAULT_PUBLIC_SITE_CONTENT: PublicSiteContent = {
   },
 };
 
-const CONTENT_STORAGE_KEY = 'ccm_public_site_content_v2';
+const CONTENT_STORAGE_KEY = 'ccm_public_site_content_v3';
 
 // Deep merge persisted partial CMS sections with full structured defaults
 export const mergePublicContent = (raw: any): PublicSiteContent => {
@@ -627,6 +622,23 @@ export const mergePublicContent = (raw: any): PublicSiteContent => {
       ? rawStudios.subtitle.replace(/Through Cinecraft Studios/gi, 'Through CineCraft Media')
       : rawStudios.subtitle || d.studios.subtitle;
 
+  const rawProjects = Array.isArray(raw.work?.projects) ? raw.work.projects : d.work.projects;
+  const enrichedProjects: WorkProjectItem[] = rawProjects.map((proj: any) => {
+    const defProj = d.work.projects.find((dp) => dp.id === proj.id);
+    return {
+      ...proj,
+      location: proj.location || defProj?.location || 'India & Worldwide',
+      eventDate: proj.eventDate || defProj?.eventDate || 'Featured Production',
+      highlights: Array.isArray(proj.highlights) ? proj.highlights : defProj?.highlights || [],
+      galleryImages: Array.isArray(proj.galleryImages)
+        ? proj.galleryImages
+        : defProj?.galleryImages || (proj.image ? [proj.image] : []),
+      galleryVideos: Array.isArray(proj.galleryVideos)
+        ? proj.galleryVideos
+        : defProj?.galleryVideos || [],
+    };
+  });
+
   return {
     hero: {
       ...d.hero,
@@ -649,7 +661,7 @@ export const mergePublicContent = (raw: any): PublicSiteContent => {
         Array.isArray(raw.work?.categories) && raw.work.categories.length > 0
           ? raw.work.categories
           : d.work.categories,
-      projects: Array.isArray(raw.work?.projects) ? raw.work.projects : d.work.projects,
+      projects: enrichedProjects,
     },
     about: {
       ...d.about,
@@ -663,15 +675,6 @@ export const mergePublicContent = (raw: any): PublicSiteContent => {
       subtitle: normalizedStudiosSubtitle,
       ctaText: normalizedStudiosCta,
       ctaLink: normalizedStudiosLink,
-    },
-    equipments: {
-      ...d.equipments,
-      ...(raw.equipments || {}),
-      categories:
-        Array.isArray(raw.equipments?.categories) && raw.equipments.categories.length > 0
-          ? raw.equipments.categories
-          : d.equipments.categories,
-      items: Array.isArray(raw.equipments?.items) ? raw.equipments.items : d.equipments.items,
     },
     footer: {
       ...d.footer,
@@ -713,8 +716,7 @@ export const PublicContentProvider: React.FC<{ children: React.ReactNode }> = ({
         if (res.ok) {
           const json = await res.json();
           const remoteSections = json?.data?.sections || json?.sections;
-          // Only override defaults if remote actually has rich configured keys (avoid clobbering defaults with sparse fallback)
-          if (mounted && remoteSections && (remoteSections.work || remoteSections.equipments || remoteSections.hero?.slides)) {
+          if (mounted && remoteSections && (remoteSections.work || remoteSections.hero || remoteSections.footer)) {
             const merged = mergePublicContent(remoteSections);
             setContent(merged);
             localStorage.setItem(CONTENT_STORAGE_KEY, JSON.stringify(merged));
@@ -765,6 +767,7 @@ export const PublicContentProvider: React.FC<{ children: React.ReactNode }> = ({
             'Content-Type': 'application/json',
             ...(token ? { Authorization: `Bearer ${token}` } : {}),
           },
+          credentials: 'include',
           body: JSON.stringify({ sections: merged }),
         });
         if (res.ok) {

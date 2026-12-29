@@ -3,11 +3,7 @@ import { SquiggleSvg, ArrowRightIcon } from './Icons';
 import { usePublicContent, type ServiceCardItem } from '../context/PublicContentContext';
 import { getAssetDisplayUrl } from '../admin/api';
 
-interface CardStackSectionProps {
-  onNavigateEquipments?: () => void;
-}
-
-export const CardStackSection: React.FC<CardStackSectionProps> = () => {
+export const CardStackSection: React.FC = () => {
   const { content } = usePublicContent();
   const SERVICES_DATA = content.services.items;
   const [activeCardIndex, setActiveCardIndex] = useState(0);
@@ -93,7 +89,7 @@ export const CardStackSection: React.FC<CardStackSectionProps> = () => {
           alignItems: 'center',
           justifyContent: 'center',
           overflow: 'hidden',
-          padding: '0 48px',
+          padding: '28px 48px 0',
           zIndex: pinState === 'pinned' ? 35 : 2,
           pointerEvents: pinState === 'pinned' ? 'auto' : 'none',
         }}
@@ -230,10 +226,11 @@ export const CardStackSection: React.FC<CardStackSectionProps> = () => {
               const isCurrent = index === safeCardIndex;
               const offsetFromActive = index - safeCardIndex;
 
-              // Tilt top card ~3.5deg like Screenshot 4
-              const baseRotation = (index % 2 === 0 ? 3 : -2) + offsetFromActive * 2;
-              const translateY = offsetFromActive * 24;
-              const scale = 1 - Math.max(offsetFromActive * 0.05, 0);
+              // Tilt top card ~3.5deg; clamp downward deck stagger so cards stay clear of the WhatsApp button
+              const clampedOffset = Math.min(Math.max(offsetFromActive, 0), 3);
+              const baseRotation = (index % 2 === 0 ? 3 : -2) + clampedOffset * 2;
+              const translateY = clampedOffset * 12;
+              const scale = 1 - Math.max(clampedOffset * 0.05, 0);
 
               return (
                 <div
@@ -522,12 +519,12 @@ export const CardStackSection: React.FC<CardStackSectionProps> = () => {
       <style>{`
         @media (max-width: 900px) {
           .card-stack-inner {
-            padding: 72px 16px 96px !important; /* Top navbar clearance & 96px bottom clearance above WhatsApp/ThemeToggle */
+            padding: 72px 16px 92px !important; /* Keep cards in the lower zone while staying above WhatsApp/ThemeToggle */
             height: 100vh !important;
             height: 100dvh !important;
             display: flex !important;
             flex-direction: column !important;
-            justify-content: flex-start !important;
+            justify-content: flex-end !important;
             align-items: flex-start !important;
             box-sizing: border-box !important;
           }
@@ -537,8 +534,8 @@ export const CardStackSection: React.FC<CardStackSectionProps> = () => {
             justify-content: space-between !important;
             align-items: flex-start !important;
             height: 100% !important;
-            max-height: calc(100dvh - 168px) !important;
-            gap: 12px !important;
+            max-height: calc(100dvh - 164px) !important;
+            gap: 14px !important;
             padding: 0 !important;
             width: 100% !important;
           }
@@ -553,32 +550,32 @@ export const CardStackSection: React.FC<CardStackSectionProps> = () => {
             text-align: left !important;
           }
           .card-stack-eyebrow {
-            font-size: 38px !important;
+            font-size: 36px !important;
           }
           .card-stack-header h2 {
-            font-size: 24px !important;
+            font-size: 23px !important;
           }
           .card-stack-desc {
-            display: none !important; /* Hide long paragraph on mobile so cards stay cleanly above floating buttons */
+            display: none !important; /* Hide long paragraph on mobile so cards stay cleanly framed */
           }
           .card-stack-actions {
             gap: 10px !important;
-            margin-bottom: 4px !important;
+            margin-bottom: 0 !important;
             justify-content: flex-start !important;
           }
           .card-stack-pagination {
-            margin-top: 8px !important;
+            margin-top: 22px !important;
             margin-bottom: 4px !important;
             justify-content: flex-start !important;
           }
           .cards-deck-container {
-            flex: 1 1 auto !important;
-            height: 44vh !important;
-            max-height: 390px !important;
+            flex: 0 0 auto !important;
+            height: 48vh !important;
+            max-height: 430px !important;
             min-height: 260px !important;
             max-width: 100% !important;
             width: 100% !important;
-            margin: 0 0 12px 0 !important;
+            margin: auto 0 12px 0 !important;
             position: relative !important;
           }
           .service-card-item {

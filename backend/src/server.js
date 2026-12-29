@@ -13,6 +13,7 @@ import { connectDB } from './config/db.js';
 import { initRedis } from './config/redis.js';
 import { configurePassport } from './config/passport.js';
 import { initSocketServer } from './services/socketService.js';
+import { syncApprovedAdminsFromDb } from './services/notificationService.js';
 
 import authRoutes from './routes/authRoutes.js';
 import cmsRoutes from './routes/cmsRoutes.js';
@@ -35,6 +36,7 @@ app.set('trust proxy', 1);
 
 // Connect to Database & Services
 await connectDB();
+await syncApprovedAdminsFromDb();
 initRedis();
 configurePassport();
 
