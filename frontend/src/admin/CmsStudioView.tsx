@@ -134,14 +134,14 @@ const THEME_PRESETS: ThemePreset[] = [
     borderStyle: 'sharp',
   },
   {
-    id: 'emerald',
-    name: 'Emerald Matrix',
-    primary: '#10b981',
-    secondary: '#064e3b',
-    accentBlue: '#06b6d4',
-    background: '#022c22',
-    surface: '#064e3b',
-    text: '#ecfdf5',
+    id: 'royal-cobalt',
+    name: 'Royal Cobalt Studio',
+    primary: '#055dff',
+    secondary: '#1e3a8a',
+    accentBlue: '#ff5121',
+    background: '#080d1a',
+    surface: '#0f172a',
+    text: '#f8fafc',
     borderStyle: 'rounded-lg',
   },
   {
@@ -446,10 +446,10 @@ export const CmsStudioView: React.FC<CmsStudioViewProps> = ({
               gap: '6px',
               padding: '6px 12px',
               borderRadius: '20px',
-              background: 'rgba(16, 185, 129, 0.12)',
-              border: '1px solid rgba(16, 185, 129, 0.3)',
+              background: 'rgba(5, 93, 255, 0.12)',
+              border: '1px solid rgba(5, 93, 255, 0.3)',
               fontSize: '12px',
-              color: '#10b981',
+              color: 'var(--adm-accent-blue, #055dff)',
               fontWeight: 600,
             }}
           >
@@ -458,8 +458,8 @@ export const CmsStudioView: React.FC<CmsStudioViewProps> = ({
                 width: '7px',
                 height: '7px',
                 borderRadius: '50%',
-                background: '#10b981',
-                boxShadow: '0 0 8px #10b981',
+                background: 'var(--adm-accent-blue, #055dff)',
+                boxShadow: '0 0 8px rgba(5, 93, 255, 0.65)',
               }}
             />
             Live Synchronized
@@ -470,9 +470,9 @@ export const CmsStudioView: React.FC<CmsStudioViewProps> = ({
               style={{
                 padding: '6px 14px',
                 borderRadius: '8px',
-                background: 'rgba(16, 185, 129, 0.15)',
-                border: '1px solid rgba(16, 185, 129, 0.3)',
-                color: '#34d399',
+                background: 'rgba(5, 93, 255, 0.15)',
+                border: '1px solid rgba(5, 93, 255, 0.3)',
+                color: 'var(--adm-accent-blue, #055dff)',
                 fontSize: '13px',
                 fontWeight: 600,
               }}
@@ -751,7 +751,7 @@ export const CmsStudioView: React.FC<CmsStudioViewProps> = ({
                     />
                     <h3 style={{ margin: 0, fontSize: '14px' }}>Real-Time Stage Preview</h3>
                   </div>
-                  <span style={{ fontSize: '11px', color: '#34d399', fontWeight: 700 }}>
+                  <span style={{ fontSize: '11px', color: 'var(--adm-accent-blue, #055dff)', fontWeight: 700 }}>
                     REACTING LIVE
                   </span>
                 </div>
@@ -1501,8 +1501,8 @@ export const CmsStudioView: React.FC<CmsStudioViewProps> = ({
                       width: '8px',
                       height: '8px',
                       borderRadius: '50%',
-                      background: '#10b981',
-                      boxShadow: '0 0 10px #10b981',
+                      background: '#055dff',
+                      boxShadow: '0 0 10px #055dff',
                     }}
                   />
                   <h3 style={{ margin: 0, fontSize: '13.5px' }}>

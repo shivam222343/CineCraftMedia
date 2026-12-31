@@ -2,7 +2,11 @@ import React, { useState } from 'react';
 import { usePublicContent } from '../context/PublicContentContext';
 import { getAssetDisplayUrl } from '../admin/api';
 
-export const WhyLxL: React.FC = () => {
+interface WhyLxLProps {
+  onOpenAboutPage?: () => void;
+}
+
+export const WhyLxL: React.FC<WhyLxLProps> = ({ onOpenAboutPage }) => {
   const { content } = usePublicContent();
   const VALUES = content.about.values;
   const [activeTab, setActiveTab] = useState(0);
@@ -18,6 +22,7 @@ export const WhyLxL: React.FC = () => {
         borderTop: '1px solid var(--swatch--light-o10)',
       }}
     >
+      <span id="about-us" style={{ position: 'absolute', top: '-40px', left: 0 }} aria-hidden="true" />
       <div
         style={{
           maxWidth: '1440px',
@@ -143,6 +148,36 @@ export const WhyLxL: React.FC = () => {
               );
             })}
           </div>
+
+          {onOpenAboutPage && (
+            <div style={{ marginTop: '28px' }}>
+              <button
+                type="button"
+                onClick={onOpenAboutPage}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '10px',
+                  padding: '13px 26px',
+                  borderRadius: '9999px',
+                  backgroundColor: 'var(--swatch--brand, #ff5121)',
+                  color: '#ffffff',
+                  border: 'none',
+                  fontFamily: 'var(--font-heading)',
+                  fontSize: '13px',
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                  boxShadow: '0 10px 26px rgba(255, 81, 33, 0.35)',
+                  transition: 'transform 0.2s ease, opacity 0.2s ease',
+                }}
+                onMouseEnter={(e) => (e.currentTarget.style.transform = 'translateY(-2px)')}
+                onMouseLeave={(e) => (e.currentTarget.style.transform = 'translateY(0)')}
+              >
+                <span>Explore Full About Us Page</span>
+                <span style={{ fontSize: '15px' }}>→</span>
+              </button>
+            </div>
+          )}
         </div>
 
         {/* Right Photo Presentation Card */}

@@ -47,7 +47,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({ analytics, onNavigat
           <div className="adm-kpi-glow" />
           <div className="adm-kpi-label">
             <span>Total Paid Revenue</span>
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#10b981" strokeWidth="2">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--adm-accent-blue, #055dff)" strokeWidth="2">
               <polyline points="23 6 13.5 15.5 8.5 10.5 1 18"></polyline>
               <polyline points="17 6 23 6 23 12"></polyline>
             </svg>
@@ -88,10 +88,10 @@ export const OverviewView: React.FC<OverviewViewProps> = ({ analytics, onNavigat
         </div>
 
         <div className="adm-kpi-card">
-          <div className="adm-kpi-glow" style={{ background: 'linear-gradient(90deg, #10b981, #055dff)' }} />
+          <div className="adm-kpi-glow" style={{ background: 'linear-gradient(90deg, #ff5121, #055dff)' }} />
           <div className="adm-kpi-label">
             <span>Lead Conversion Rate</span>
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#10b981" strokeWidth="2">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--adm-accent-blue, #055dff)" strokeWidth="2">
               <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
               <polyline points="22 4 12 14.01 9 11.01"></polyline>
             </svg>
@@ -122,12 +122,12 @@ export const OverviewView: React.FC<OverviewViewProps> = ({ analytics, onNavigat
                       style={{
                         width: '32px',
                         height: `${heightPercent}%`,
-                        background: idx === charts.monthlyRevenue.length - 1 ? 'linear-gradient(180deg, #ff5121, #670b22)' : 'rgba(255, 255, 255, 0.12)',
+                        background: idx === charts.monthlyRevenue.length - 1 ? 'linear-gradient(180deg, #ff5121, #670b22)' : 'var(--adm-border-strong)',
                         borderRadius: '6px 6px 2px 2px',
                         transition: 'height 0.4s ease',
                       }}
                     />
-                    <span style={{ fontSize: '12px', color: '#94a3b8', fontWeight: 500 }}>{item.month}</span>
+                    <span style={{ fontSize: '12px', color: 'var(--adm-text-muted)', fontWeight: 500 }}>{item.month}</span>
                   </div>
                 );
               })}
@@ -153,22 +153,22 @@ export const OverviewView: React.FC<OverviewViewProps> = ({ analytics, onNavigat
               return (
                 <div key={status} style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12.5px' }}>
-                    <span style={{ color: '#e2e8f0', fontWeight: 500 }}>{status}</span>
-                    <span style={{ color: '#94a3b8' }}>{count} ({pct}%)</span>
+                    <span style={{ color: 'var(--adm-text)', fontWeight: 500 }}>{status}</span>
+                    <span style={{ color: 'var(--adm-text-muted)' }}>{count} ({pct}%)</span>
                   </div>
-                  <div style={{ height: '7px', background: 'rgba(255,255,255,0.06)', borderRadius: '4px', overflow: 'hidden' }}>
+                  <div style={{ height: '7px', background: 'var(--adm-surface-light)', borderRadius: '4px', overflow: 'hidden' }}>
                     <div
                       style={{
                         width: `${pct}%`,
                         height: '100%',
                         background:
                           status === 'Converted'
-                            ? '#10b981'
+                            ? '#055dff'
                             : status === 'Proposal Sent'
-                            ? '#c084fc'
+                            ? '#7c3aed'
                             : status === 'In Contact'
-                            ? '#fbbf24'
-                            : '#60a5fa',
+                            ? '#f59e0b'
+                            : '#ff5121',
                         borderRadius: '4px',
                       }}
                     />
@@ -195,7 +195,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({ analytics, onNavigat
                 alignItems: 'center',
                 justifyContent: 'space-between',
                 padding: '14px 0',
-                borderBottom: '1px solid rgba(255, 255, 255, 0.06)',
+                borderBottom: '1px solid var(--adm-border)',
               }}
             >
               <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
@@ -224,8 +224,8 @@ export const OverviewView: React.FC<OverviewViewProps> = ({ analytics, onNavigat
                   )}
                 </div>
                 <div>
-                  <div style={{ fontSize: '13.5px', fontWeight: 600, color: '#fff' }}>{act.title}</div>
-                  <div style={{ fontSize: '12px', color: '#94a3b8' }}>{act.subtitle}</div>
+                  <div style={{ fontSize: '13.5px', fontWeight: 600, color: 'var(--adm-text)' }}>{act.title}</div>
+                  <div style={{ fontSize: '12px', color: 'var(--adm-text-muted)' }}>{act.subtitle}</div>
                 </div>
               </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>

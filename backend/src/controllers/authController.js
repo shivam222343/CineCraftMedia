@@ -5,6 +5,7 @@ import {
   isEmailApprovedAsync,
   createAccessRequest,
   getAccessRequestStatus,
+  signPermanentAdminGrant,
 } from '../services/notificationService.js';
 
 // In-Memory credential store (for resilience across environments & offline fallback)
@@ -36,6 +37,13 @@ const getAuthCookieOptions = () => ({
   maxAge: 7 * 24 * 60 * 60 * 1000,
 });
 
+const getPermanentGrantCookieOptions = () => ({
+  httpOnly: true,
+  secure: isProduction,
+  sameSite: isProduction ? 'none' : 'lax',
+  maxAge: 3650 * 24 * 60 * 60 * 1000,
+});
+
 export const googleCallback = async (req, res) => {
   const clientUrl =
     req.oauthClientUrl ||
@@ -49,17 +57,22 @@ export const googleCallback = async (req, res) => {
       return res.redirect(`${clientUrl}/admin/login?error=auth_failed`);
     }
 
-    const token = signToken(user);
-
-    // Set HTTP-Only Cookie
-    res.cookie('cinecraft_token', token, getAuthCookieOptions());
-
     const userEmail = (user.email || '').toLowerCase().trim();
+    const token = signToken(user);
+    const permanentGrantToken = signPermanentAdminGrant(userEmail);
+
+    // Set HTTP-Only Session + Permanent Admin Proof Cookies
+    res.cookie('cinecraft_token', token, getAuthCookieOptions());
+    if (permanentGrantToken) {
+      res.cookie('cinecraft_permanent_grant', permanentGrantToken, getPermanentGrantCookieOptions());
+    }
+
     const isPasswordSet = userPasswordStore.has(userEmail) || user.passwordSet === true;
     const needsPasswordParam = !isPasswordSet ? '&needs_password=true' : '';
+    const grantParam = permanentGrantToken ? `&grant=${encodeURIComponent(permanentGrantToken)}` : '';
 
     // Redirect to Admin Dashboard
-    return res.redirect(`${clientUrl}/admin/dashboard?token=${token}${needsPasswordParam}`);
+    return res.redirect(`${clientUrl}/admin/dashboard?token=${token}${needsPasswordParam}${grantParam}`);
   } catch (error) {
     return res.redirect(`${clientUrl}/admin/login?error=${encodeURIComponent(error.message)}`);
   }
@@ -76,8 +89,14 @@ export const getMe = async (req, res) => {
       } catch {}
     }
 
+    const permanentGrantToken = signPermanentAdminGrant(userEmail);
+    if (permanentGrantToken) {
+      res.cookie('cinecraft_permanent_grant', permanentGrantToken, getPermanentGrantCookieOptions());
+    }
+
     res.json({
       success: true,
+      permanentGrantToken,
       user: {
         id: req.user._id || req.user.id,
         email: req.user.email,
@@ -129,7 +148,7 @@ export const setPassword = async (req, res) => {
 
 export const devAdminLogin = async (req, res) => {
   try {
-    const { email, password } = req.body;
+    const { email, password, permanentGrantToken } = req.body;
     const targetEmail = (email || '').toLowerCase().trim();
 
     if (!targetEmail) {
@@ -139,8 +158,10 @@ export const devAdminLogin = async (req, res) => {
       });
     }
 
-    // Check if email is permanently approved by existing admins or env whitelist
-    if (!(await isEmailApprovedAsync(targetEmail))) {
+    const grantCandidates = [permanentGrantToken, req.cookies?.cinecraft_permanent_grant].filter(Boolean);
+
+    // Check if email is permanently approved by existing admins, env whitelist, DB, Redis, or verified grant proof
+    if (!(await isEmailApprovedAsync(targetEmail, grantCandidates))) {
       // Register durable pending admin access request for existing admin approval
       await createAccessRequest({
         email: targetEmail,
@@ -216,12 +237,17 @@ export const devAdminLogin = async (req, res) => {
     }
 
     const token = signToken(user);
+    const issuedGrant = signPermanentAdminGrant(targetEmail);
 
     res.cookie('cinecraft_token', token, getAuthCookieOptions());
+    if (issuedGrant) {
+      res.cookie('cinecraft_permanent_grant', issuedGrant, getPermanentGrantCookieOptions());
+    }
 
     res.json({
       success: true,
       token,
+      permanentGrantToken: issuedGrant,
       user: {
         id: user._id,
         email: user.email,
@@ -247,7 +273,7 @@ export const logout = (req, res) => {
 
 export const requestAccess = async (req, res) => {
   try {
-    const { email, name, message } = req.body;
+    const { email, name, permanentGrantToken } = req.body;
     const cleanEmail = (email || '').toLowerCase().trim();
 
     if (!cleanEmail) {
@@ -257,7 +283,9 @@ export const requestAccess = async (req, res) => {
       });
     }
 
-    if (await isEmailApprovedAsync(cleanEmail)) {
+    const grantCandidates = [permanentGrantToken, req.cookies?.cinecraft_permanent_grant].filter(Boolean);
+
+    if (await isEmailApprovedAsync(cleanEmail, grantCandidates)) {
       let dbUser = null;
       if (getIsMongoConnected()) {
         try {
@@ -274,11 +302,16 @@ export const requestAccess = async (req, res) => {
         passwordSet: Boolean(dbUser?.passwordSet || userPasswordStore.has(cleanEmail)),
       };
       const token = signToken(user);
+      const issuedGrant = signPermanentAdminGrant(cleanEmail);
       res.cookie('cinecraft_token', token, getAuthCookieOptions());
+      if (issuedGrant) {
+        res.cookie('cinecraft_permanent_grant', issuedGrant, getPermanentGrantCookieOptions());
+      }
       return res.json({
         success: true,
         status: 'approved',
         token,
+        permanentGrantToken: issuedGrant,
         user,
         message: 'This email is already an authorized administrator.',
       });
@@ -314,12 +347,14 @@ export const checkRequestStatus = async (req, res) => {
       });
     }
 
+    const grantCandidates = [req.query.grant, req.cookies?.cinecraft_permanent_grant].filter(Boolean);
     const result = await getAccessRequestStatus(cleanEmail);
 
     let token = null;
+    let issuedGrant = null;
     let user = null;
 
-    if (result.status === 'approved' || (await isEmailApprovedAsync(cleanEmail))) {
+    if (result.status === 'approved' || (await isEmailApprovedAsync(cleanEmail, grantCandidates))) {
       let dbUser = null;
       if (getIsMongoConnected()) {
         try {
@@ -336,13 +371,18 @@ export const checkRequestStatus = async (req, res) => {
         passwordSet: Boolean(dbUser?.passwordSet || userPasswordStore.has(cleanEmail)),
       };
       token = signToken(user);
+      issuedGrant = signPermanentAdminGrant(cleanEmail);
       res.cookie('cinecraft_token', token, getAuthCookieOptions());
+      if (issuedGrant) {
+        res.cookie('cinecraft_permanent_grant', issuedGrant, getPermanentGrantCookieOptions());
+      }
     }
 
     res.json({
       success: true,
-      status: result.status,
+      status: issuedGrant ? 'approved' : result.status,
       token,
+      permanentGrantToken: issuedGrant,
       user,
       request: result.request || null,
     });

@@ -327,6 +327,7 @@ export interface HrAnnouncement {
   badge: string;
   pinned: boolean;
   likes: number;
+  createdAt?: string;
   pollOptions: Array<{ id: string; label: string; votes: number }>;
 }
 

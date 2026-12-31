@@ -167,7 +167,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onNavigateSection }) => {
     }
   };
 
-  const isDropdownOpen = activeHover === 'work' || activeHover === 'services';
+  const isDropdownOpen = activeHover === 'work' || activeHover === 'services' || activeHover === 'about';
   const isStudiosTheme = false;
 
   const getLinkColor = (key: NavKey) => {
@@ -359,7 +359,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onNavigateSection }) => {
               )}
             </div>
 
-            {/* 3. Why Cinecraft */}
+            {/* 3. About Us */}
             <div
               style={{ position: 'relative' }}
               onMouseEnter={() => handleNavMouseEnter('about')}
@@ -380,7 +380,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onNavigateSection }) => {
                   outline: 'none',
                 }}
               >
-                Why Cinecraft
+                About Us
               </button>
               {activeHover === 'about' && (
                 <AnimatedUnderline
@@ -628,6 +628,121 @@ export const Navbar: React.FC<NavbarProps> = ({ onNavigateSection }) => {
                   </button>
                 </div>
               )}
+
+              {/* Dropdown Panel 3: ABOUT US (Home Section + Dedicated /about Page) */}
+              {activeHover === 'about' && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+                  <div>
+                    <div
+                      style={{
+                        fontFamily: 'var(--font-script)',
+                        fontSize: '20px',
+                        color: '#ff5121',
+                        marginBottom: '2px',
+                      }}
+                    >
+                      {content.about.eyebrow || 'About Us'}
+                    </div>
+                    <div
+                      style={{
+                        fontFamily: 'var(--font-heading)',
+                        fontSize: '16px',
+                        fontWeight: 700,
+                        color: 'var(--swatch--light)',
+                        marginBottom: '6px',
+                      }}
+                    >
+                      {content.about.title}
+                    </div>
+                    <p
+                      style={{
+                        margin: 0,
+                        fontSize: '12.5px',
+                        lineHeight: 1.5,
+                        color: 'var(--swatch--text-sub)',
+                      }}
+                    >
+                      {content.about.description}
+                    </p>
+                  </div>
+
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                    {content.about.values.slice(0, 3).map((val) => (
+                      <div
+                        key={val.id}
+                        onClick={(e) => handleLinkClick('why-lxl', e)}
+                        style={{
+                          padding: '8px 10px',
+                          borderRadius: '10px',
+                          backgroundColor: 'var(--swatch--light-o10)',
+                          cursor: 'pointer',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          transition: 'transform 0.15s ease',
+                        }}
+                        onMouseEnter={(e) => (e.currentTarget.style.transform = 'translateX(4px)')}
+                        onMouseLeave={(e) => (e.currentTarget.style.transform = 'translateX(0)')}
+                      >
+                        <span
+                          style={{
+                            fontFamily: 'var(--font-heading)',
+                            fontSize: '12px',
+                            fontWeight: 700,
+                            color: 'var(--swatch--light)',
+                          }}
+                        >
+                          {val.title}
+                        </span>
+                        <span style={{ fontSize: '11px', color: '#ff5121', fontWeight: 700 }}>→</span>
+                      </div>
+                    ))}
+                  </div>
+
+                  <div style={{ display: 'flex', gap: '10px', paddingTop: '4px' }}>
+                    <button
+                      onClick={(e) => handleLinkClick('why-lxl', e)}
+                      style={{
+                        flex: 1,
+                        padding: '11px 14px',
+                        backgroundColor: 'var(--swatch--light-o10)',
+                        color: 'var(--swatch--light)',
+                        borderRadius: '9999px',
+                        border: '1px solid var(--swatch--dark-border)',
+                        fontFamily: 'var(--font-heading)',
+                        fontSize: '12px',
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      About Section
+                    </button>
+                    <button
+                      onClick={(e) => handleLinkClick('about-page', e)}
+                      style={{
+                        flex: 1.2,
+                        padding: '11px 16px',
+                        backgroundColor: '#ff5121',
+                        color: '#ffffff',
+                        borderRadius: '9999px',
+                        border: 'none',
+                        fontFamily: 'var(--font-heading)',
+                        fontSize: '12px',
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        gap: '6px',
+                        boxShadow: '0 6px 18px rgba(255, 81, 33, 0.35)',
+                      }}
+                    >
+                      <span>About Us Page</span>
+                      <span>→</span>
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
           )}
         </div>
@@ -755,22 +870,40 @@ export const Navbar: React.FC<NavbarProps> = ({ onNavigateSection }) => {
               )}
             </div>
 
-            <button
-              onClick={() => handleLinkClick('why-lxl')}
-              style={{
-                background: 'none',
-                border: 'none',
-                fontFamily: 'var(--font-heading)',
-                fontSize: '18px',
-                fontWeight: 600,
-                textAlign: 'left',
-                color: 'var(--swatch--light)',
-                padding: '4px 0',
-                cursor: 'pointer',
-              }}
-            >
-              Why Cinecraft
-            </button>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+              <button
+                onClick={() => handleLinkClick('why-lxl')}
+                style={{
+                  background: 'none',
+                  border: 'none',
+                  fontFamily: 'var(--font-heading)',
+                  fontSize: '18px',
+                  fontWeight: 600,
+                  textAlign: 'left',
+                  color: 'var(--swatch--light)',
+                  padding: '4px 0',
+                  cursor: 'pointer',
+                }}
+              >
+                About Us
+              </button>
+              <button
+                onClick={() => handleLinkClick('about-page')}
+                style={{
+                  background: 'none',
+                  border: 'none',
+                  fontFamily: 'var(--font-body)',
+                  fontSize: '13.5px',
+                  fontWeight: 600,
+                  textAlign: 'left',
+                  color: '#ff5121',
+                  padding: '2px 0 4px 12px',
+                  cursor: 'pointer',
+                }}
+              >
+                Full About Us Story Page →
+              </button>
+            </div>
 
             <button
               onClick={() => handleLinkClick('footer')}

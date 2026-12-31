@@ -10,7 +10,11 @@ const normalizeSocialHref = (rawUrl: string): string => {
   return `https://${trimmed}`;
 };
 
-export const Footer: React.FC = () => {
+interface FooterProps {
+  onNavigateSection?: (sectionId: string) => void;
+}
+
+export const Footer: React.FC<FooterProps> = ({ onNavigateSection }) => {
   const { content } = usePublicContent();
   const f = content.footer;
   const [email, setEmail] = useState('');
@@ -291,6 +295,21 @@ export const Footer: React.FC = () => {
                 <li key={item.id || i}>
                   <a
                     href={item.href}
+                    onClick={(e) => {
+                      const targetHref = (item.href || '').trim();
+                      if (targetHref === '/about' || targetHref === '/about-us') {
+                        e.preventDefault();
+                        if (onNavigateSection) {
+                          onNavigateSection('about-page');
+                        } else {
+                          window.history.pushState({}, '', '/about');
+                          window.dispatchEvent(new PopStateEvent('popstate'));
+                        }
+                      } else if (targetHref.startsWith('#') && onNavigateSection) {
+                        e.preventDefault();
+                        onNavigateSection(targetHref.slice(1));
+                      }
+                    }}
                     style={{ fontSize: '14px', color: 'var(--swatch--text-sub)', textDecoration: 'none', transition: 'color 0.2s ease' }}
                     onMouseEnter={(e) => (e.currentTarget.style.color = 'var(--swatch--brand)')}
                     onMouseLeave={(e) => (e.currentTarget.style.color = 'var(--swatch--text-sub)')}

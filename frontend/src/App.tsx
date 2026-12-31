@@ -11,17 +11,19 @@ import { Footer } from './Components/Footer';
 import { PageTransition } from './Components/PageTransition';
 import { WhatsAppButton } from './Components/WhatsAppButton';
 import { EventDetailPage } from './Components/EventDetailPage';
+import { AboutUsPage } from './Components/AboutUsPage';
 import { AdminDashboard } from './admin/AdminDashboard';
 import { ThemeProvider, useTheme } from './context/ThemeContext';
 import { PublicContentProvider } from './context/PublicContentContext';
 import { ThemeToggle } from './Components/ThemeToggle';
 import { NotFoundPage } from './Components/NotFoundPage';
 
-type AppRoute = 'home' | 'event-detail' | 'admin' | 'not-found';
+type AppRoute = 'home' | 'event-detail' | 'about' | 'admin' | 'not-found';
 
 const resolveRoute = (pathname: string): AppRoute => {
   const cleanPath = pathname.toLowerCase().replace(/\/+$/, '') || '/';
   if (cleanPath === '/' || cleanPath === '/home') return 'home';
+  if (cleanPath === '/about' || cleanPath === '/about-us') return 'about';
   if (cleanPath === '/admin' || cleanPath.startsWith('/admin/')) return 'admin';
   if (cleanPath.startsWith('/events/') && cleanPath.slice('/events/'.length).length > 0) return 'event-detail';
   return 'not-found';
@@ -105,8 +107,9 @@ function AppContent() {
 
   const handleNavigate = (sectionId: string) => {
     const isNavigatingToEvent = sectionId.startsWith('event:');
+    const isNavigatingToAboutPage = sectionId === 'about-page' || sectionId === '/about' || sectionId === '/about-us';
     let transitionColor = SECTION_TRANSITION_COLORS[sectionId] || cmsTheme?.colorPrimary || '#ff5121';
-    if (sectionId === 'hero' || sectionId === 'home' || sectionId === 'featured-projects' || sectionId === 'admin' || isNavigatingToEvent) {
+    if (sectionId === 'hero' || sectionId === 'home' || sectionId === 'featured-projects' || sectionId === 'admin' || isNavigatingToEvent || isNavigatingToAboutPage) {
       transitionColor = cmsTheme?.colorPrimary || '#ff5121';
     } else if (sectionId === 'studios') {
       transitionColor = cmsTheme?.colorAccentBlue || '#055dff';
@@ -130,9 +133,16 @@ function AppContent() {
           window.history.pushState({}, '', targetPath);
         }
         window.scrollTo({ top: 0, behavior: 'instant' });
+      } else if (isNavigatingToAboutPage) {
+        setCurrentRoute('about');
+        if (window.location.pathname !== '/about') {
+          window.history.pushState({}, '', '/about');
+        }
+        window.scrollTo({ top: 0, behavior: 'instant' });
       } else {
-        // If navigating away from event detail or 404 back to home
-        const returningFromSubpage = currentRoute === 'event-detail' || currentRoute === 'not-found';
+        // If navigating away from event detail, about page, or 404 back to home
+        const returningFromSubpage =
+          currentRoute === 'event-detail' || currentRoute === 'about' || currentRoute === 'not-found';
         if (returningFromSubpage) {
           setCurrentRoute('home');
           if (window.location.pathname !== '/') {
@@ -146,7 +156,11 @@ function AppContent() {
           // Wait for home DOM to mount before scrolling
           const delay = returningFromSubpage ? 60 : 0;
           setTimeout(() => {
-            const targetEl = document.getElementById(sectionId);
+            const targetEl =
+              document.getElementById(sectionId) ||
+              (sectionId === 'about' || sectionId === 'about-us'
+                ? document.getElementById('why-lxl')
+                : null);
             if (targetEl) {
               targetEl.scrollIntoView({ behavior: 'instant', block: 'start' });
             }
@@ -187,6 +201,23 @@ function AppContent() {
             window.scrollTo({ top: 0, behavior: 'instant' });
           }}
         />
+      ) : currentRoute === 'about' ? (
+        <>
+          <Navbar onNavigateSection={handleNavigate} />
+
+          <AboutUsPage
+            onBackToHome={() => handleNavigate('home')}
+            onExploreWork={() => handleNavigate('featured-projects')}
+            onExploreServices={() => handleNavigate('services-stack')}
+            onGetInTouch={() => handleNavigate('footer')}
+          />
+
+          <Footer onNavigateSection={handleNavigate} />
+
+          <WhatsAppButton />
+
+          <ThemeToggle />
+        </>
       ) : currentRoute === 'event-detail' ? (
         <>
           {/* Dedicated Event Showcase Page (/events/:id) */}
@@ -238,13 +269,13 @@ function AppContent() {
           <FeaturedProjects onSelectEvent={(id) => handleNavigate(`event:${id}`)} />
 
           {/* About & Ethos Section */}
-          <WhyLxL />
+          <WhyLxL onOpenAboutPage={() => handleNavigate('about-page')} />
 
           {/* Cinecraft Studios Commercial Extension */}
           <StudiosBanner />
 
           {/* Agency Footer */}
-          <Footer />
+          <Footer onNavigateSection={handleNavigate} />
 
           {/* Floating Interactive WhatsApp Inquiry Button */}
           <WhatsAppButton />

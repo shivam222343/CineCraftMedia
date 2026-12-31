@@ -44,10 +44,16 @@ const resolveSafeClientUrl = (candidateOrigin) => {
     : getDefaultClientUrl();
 };
 
-// Google OAuth initiate (captures safe frontend origin in OAuth state for multi-domain support)
+// Google OAuth initiate (captures safe frontend origin & optional permanent admin grants in OAuth state)
 router.get('/google', (req, res, next) => {
   const safeOrigin = resolveSafeClientUrl(req.query.origin);
-  const state = Buffer.from(JSON.stringify({ origin: safeOrigin })).toString('base64url');
+  let grants = [];
+  if (typeof req.query.grants === 'string' && req.query.grants.length > 0 && req.query.grants.length < 4000) {
+    grants = req.query.grants.split(',').map((g) => g.trim()).filter(Boolean).slice(0, 6);
+  } else if (typeof req.query.grant === 'string' && req.query.grant.length > 0 && req.query.grant.length < 1500) {
+    grants = [req.query.grant.trim()];
+  }
+  const state = Buffer.from(JSON.stringify({ origin: safeOrigin, grants })).toString('base64url');
 
   passport.authenticate('google', {
     scope: ['profile', 'email'],
@@ -59,16 +65,21 @@ router.get('/google', (req, res, next) => {
 // Google OAuth callback with custom handler for pending approvals
 router.get('/google/callback', (req, res, next) => {
   let stateOrigin = null;
+  let stateGrants = [];
   if (typeof req.query.state === 'string' && req.query.state.length > 0) {
     try {
       const parsed = JSON.parse(Buffer.from(req.query.state, 'base64url').toString('utf8'));
       stateOrigin = parsed?.origin;
+      if (Array.isArray(parsed?.grants)) {
+        stateGrants = parsed.grants;
+      }
     } catch {
       stateOrigin = null;
     }
   }
   const clientUrl = resolveSafeClientUrl(stateOrigin);
   req.oauthClientUrl = clientUrl;
+  req.oauthGrants = stateGrants;
 
   passport.authenticate('google', { session: false }, (err, user, info) => {
     if (err) {

@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import type { AdminUser } from './types';
-import { getSocketUrl, apiCheckRequestStatus, setStoredToken } from './api';
+import { getSocketUrl, apiCheckRequestStatus, setStoredToken, setStoredPermanentGrant } from './api';
 import { CinecraftMediaLogo } from '../Components/Icons';
 
 interface AdminRequestStatusViewProps {
@@ -60,6 +60,9 @@ export const AdminRequestStatusView: React.FC<AdminRequestStatusViewProps> = ({
                 if (data.token) {
                   setStoredToken(data.token);
                 }
+                if (data.permanentGrantToken) {
+                  setStoredPermanentGrant(cleanEmail, data.permanentGrantToken);
+                }
                 setTimeout(() => {
                   if (isMounted) {
                     onApproved(
@@ -110,6 +113,9 @@ export const AdminRequestStatusView: React.FC<AdminRequestStatusViewProps> = ({
           if (res.token) {
             setStoredToken(res.token);
           }
+          if (res.permanentGrantToken) {
+            setStoredPermanentGrant(cleanEmail, res.permanentGrantToken);
+          }
           setTimeout(() => {
             if (isMounted) {
               onApproved(
@@ -125,6 +131,10 @@ export const AdminRequestStatusView: React.FC<AdminRequestStatusViewProps> = ({
           }, 1200);
         } else if (res.status === 'rejected') {
           setStatus('rejected');
+        } else if (res.success && res.status === 'none') {
+          sessionStorage.removeItem('ccm_pending_request_email');
+          localStorage.removeItem('ccm_pending_request_email');
+          onCancel();
         }
       } catch {
         // Fallback polling network error ignore
@@ -220,12 +230,12 @@ export const AdminRequestStatusView: React.FC<AdminRequestStatusViewProps> = ({
             gap: '6px',
             padding: '4px 12px',
             borderRadius: '20px',
-            background: socketConnected ? 'rgba(16, 185, 129, 0.12)' : 'rgba(245, 158, 11, 0.12)',
-            border: `1px solid ${socketConnected ? 'rgba(16, 185, 129, 0.3)' : 'rgba(245, 158, 11, 0.3)'}`,
+            background: socketConnected ? 'rgba(5, 93, 255, 0.12)' : 'rgba(245, 158, 11, 0.12)',
+            border: `1px solid ${socketConnected ? 'rgba(5, 93, 255, 0.3)' : 'rgba(245, 158, 11, 0.3)'}`,
             marginBottom: '16px',
             fontSize: '11px',
             fontWeight: 600,
-            color: socketConnected ? '#10b981' : '#f59e0b',
+            color: socketConnected ? 'var(--adm-accent-blue, #055dff)' : '#f59e0b',
           }}
         >
           <span
@@ -233,7 +243,7 @@ export const AdminRequestStatusView: React.FC<AdminRequestStatusViewProps> = ({
               width: '7px',
               height: '7px',
               borderRadius: '50%',
-              backgroundColor: socketConnected ? '#10b981' : '#f59e0b',
+              backgroundColor: socketConnected ? '#055dff' : '#f59e0b',
               display: 'inline-block',
               animation: 'admPulse 1.6s infinite ease-in-out',
             }}
@@ -317,8 +327,8 @@ export const AdminRequestStatusView: React.FC<AdminRequestStatusViewProps> = ({
             style={{
               padding: '24px 20px',
               borderRadius: '12px',
-              background: 'rgba(16, 185, 129, 0.1)',
-              border: '1px solid rgba(16, 185, 129, 0.4)',
+              background: 'rgba(5, 93, 255, 0.1)',
+              border: '1px solid rgba(5, 93, 255, 0.4)',
               marginBottom: '24px',
               textAlign: 'center',
               animation: 'admFadeIn 0.3s ease',
@@ -330,18 +340,18 @@ export const AdminRequestStatusView: React.FC<AdminRequestStatusViewProps> = ({
                 height: '64px',
                 margin: '0 auto 16px',
                 borderRadius: '50%',
-                background: '#10b981',
+                background: 'linear-gradient(135deg, #055dff, #ff5121)',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
                 color: '#fff',
                 fontSize: '32px',
-                boxShadow: '0 8px 24px rgba(16, 185, 129, 0.35)',
+                boxShadow: '0 8px 24px rgba(5, 93, 255, 0.35)',
               }}
             >
               ✓
             </div>
-            <h3 style={{ margin: '0 0 8px', fontSize: '18px', fontWeight: 700, color: '#10b981' }}>
+            <h3 style={{ margin: '0 0 8px', fontSize: '18px', fontWeight: 700, color: 'var(--adm-accent-blue, #055dff)' }}>
               Access Granted by Administrator!
             </h3>
             <p style={{ margin: 0, fontSize: '13.5px', color: 'var(--adm-text)', lineHeight: '1.5' }}>

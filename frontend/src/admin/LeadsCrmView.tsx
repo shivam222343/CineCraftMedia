@@ -127,14 +127,14 @@ export const LeadsCrmView: React.FC<LeadsCrmViewProps> = ({ leads, onLeadsUpdate
                 filteredLeads.map((lead) => (
                   <tr key={lead._id}>
                     <td>
-                      <div style={{ fontWeight: 600, color: '#fff', fontSize: '14px' }}>{lead.name}</div>
-                      <div style={{ fontSize: '12px', color: '#94a3b8' }}>
+                      <div style={{ fontWeight: 600, color: 'var(--adm-text)', fontSize: '14px' }}>{lead.name}</div>
+                      <div style={{ fontSize: '12px', color: 'var(--adm-text-muted)' }}>
                         {lead.company ? `${lead.company} • ` : ''}
                         {lead.email}
                       </div>
                     </td>
                     <td>
-                      <span style={{ fontSize: '13px', fontWeight: 500, color: '#e2e8f0' }}>{lead.projectType}</span>
+                      <span style={{ fontSize: '13px', fontWeight: 500, color: 'var(--adm-text)' }}>{lead.projectType}</span>
                     </td>
                     <td>
                       <span style={{ fontSize: '13px', color: '#ff5121', fontWeight: 600 }}>{lead.budget || 'Undisclosed'}</span>
@@ -199,35 +199,35 @@ export const LeadsCrmView: React.FC<LeadsCrmViewProps> = ({ leads, onLeadsUpdate
               {/* Contact meta grid */}
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '14px', background: 'var(--adm-surface-light)', padding: '16px', borderRadius: '10px' }}>
                 <div>
-                  <div style={{ fontSize: '11px', color: '#8f9099', textTransform: 'uppercase' }}>Company / Brand</div>
-                  <div style={{ fontSize: '13.5px', fontWeight: 600, color: '#fff' }}>{selectedLead.company || 'Independent'}</div>
+                  <div style={{ fontSize: '11px', color: 'var(--adm-text-subtle)', textTransform: 'uppercase' }}>Company / Brand</div>
+                  <div style={{ fontSize: '13.5px', fontWeight: 600, color: 'var(--adm-text)' }}>{selectedLead.company || 'Independent'}</div>
                 </div>
                 <div>
-                  <div style={{ fontSize: '11px', color: '#8f9099', textTransform: 'uppercase' }}>Email</div>
+                  <div style={{ fontSize: '11px', color: 'var(--adm-text-subtle)', textTransform: 'uppercase' }}>Email</div>
                   <div style={{ fontSize: '13.5px', fontWeight: 600, color: '#ff5121' }}>{selectedLead.email}</div>
                 </div>
                 <div>
-                  <div style={{ fontSize: '11px', color: '#8f9099', textTransform: 'uppercase' }}>Phone</div>
-                  <div style={{ fontSize: '13.5px', fontWeight: 600, color: '#fff' }}>{selectedLead.phone || 'N/A'}</div>
+                  <div style={{ fontSize: '11px', color: 'var(--adm-text-subtle)', textTransform: 'uppercase' }}>Phone</div>
+                  <div style={{ fontSize: '13.5px', fontWeight: 600, color: 'var(--adm-text)' }}>{selectedLead.phone || 'N/A'}</div>
                 </div>
                 <div>
-                  <div style={{ fontSize: '11px', color: '#8f9099', textTransform: 'uppercase' }}>Estimated Budget</div>
-                  <div style={{ fontSize: '13.5px', fontWeight: 600, color: '#10b981' }}>{selectedLead.budget || 'Undisclosed'}</div>
+                  <div style={{ fontSize: '11px', color: 'var(--adm-text-subtle)', textTransform: 'uppercase' }}>Estimated Budget</div>
+                  <div style={{ fontSize: '13.5px', fontWeight: 600, color: 'var(--adm-accent-blue, #055dff)' }}>{selectedLead.budget || 'Undisclosed'}</div>
                 </div>
               </div>
 
               {/* Inquiry message */}
               <div>
-                <h4 style={{ margin: '0 0 8px', fontSize: '13px', color: '#8f9099', textTransform: 'uppercase' }}>Inquiry Message</h4>
+                <h4 style={{ margin: '0 0 8px', fontSize: '13px', color: 'var(--adm-text-subtle)', textTransform: 'uppercase' }}>Inquiry Message</h4>
                 <div
                   style={{
                     padding: '14px',
-                    background: 'rgba(255, 255, 255, 0.03)',
+                    background: 'var(--adm-surface-light)',
                     border: '1px solid var(--adm-border)',
                     borderRadius: '8px',
                     fontSize: '13.5px',
                     lineHeight: '1.6',
-                    color: '#e2e8f0',
+                    color: 'var(--adm-text)',
                   }}
                 >
                   {selectedLead.message}
@@ -236,12 +236,12 @@ export const LeadsCrmView: React.FC<LeadsCrmViewProps> = ({ leads, onLeadsUpdate
 
               {/* Notes Timeline */}
               <div>
-                <h4 style={{ margin: '0 0 10px', fontSize: '13px', color: '#8f9099', textTransform: 'uppercase' }}>
+                <h4 style={{ margin: '0 0 10px', fontSize: '13px', color: 'var(--adm-text-subtle)', textTransform: 'uppercase' }}>
                   Internal Notes & Communication Thread
                 </h4>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', maxHeight: '160px', overflowY: 'auto', marginBottom: '12px' }}>
                   {!selectedLead.notes || selectedLead.notes.length === 0 ? (
-                    <div style={{ fontSize: '12px', color: '#64748b', fontStyle: 'italic' }}>No notes logged yet.</div>
+                    <div style={{ fontSize: '12px', color: 'var(--adm-text-subtle)', fontStyle: 'italic' }}>No notes logged yet.</div>
                   ) : (
                     selectedLead.notes.map((note, idx) => (
                       <div
@@ -253,11 +253,11 @@ export const LeadsCrmView: React.FC<LeadsCrmViewProps> = ({ leads, onLeadsUpdate
                           borderLeft: '3px solid #ff5121',
                         }}
                       >
-                        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11px', color: '#8f9099', marginBottom: '4px' }}>
-                          <span style={{ fontWeight: 600, color: '#fff' }}>{note.author}</span>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11px', color: 'var(--adm-text-subtle)', marginBottom: '4px' }}>
+                          <span style={{ fontWeight: 600, color: 'var(--adm-text)' }}>{note.author}</span>
                           <span>{new Date(note.createdAt).toLocaleString()}</span>
                         </div>
-                        <div style={{ fontSize: '13px', color: '#cbd5e1' }}>{note.text}</div>
+                        <div style={{ fontSize: '13px', color: 'var(--adm-text-muted)' }}>{note.text}</div>
                       </div>
                     ))
                   )}
@@ -299,7 +299,7 @@ export const LeadsCrmView: React.FC<LeadsCrmViewProps> = ({ leads, onLeadsUpdate
                         }}
                       >
                         <div>
-                          <span style={{ fontWeight: 600, color: '#fff' }}>#{inv.invoiceNumber}</span>
+                          <span style={{ fontWeight: 600, color: 'var(--adm-text)' }}>#{inv.invoiceNumber}</span>
                           <span style={{ marginLeft: '12px', color: '#ff5121', fontWeight: 600 }}>
                             ${inv.totalAmount.toLocaleString()}
                           </span>

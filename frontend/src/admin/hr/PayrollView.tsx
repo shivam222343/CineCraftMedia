@@ -165,7 +165,7 @@ export const PayrollView: React.FC<PayrollViewProps> = ({ hrData, onRefreshHr })
                 </div>
                 <div className="adm-kpi-card">
                   <div className="adm-kpi-label"><span>Net Bank Payout</span></div>
-                  <div className="adm-kpi-value" style={{ color: '#10b981' }}>{formatInr(activeRun.totalNetPay)}</div>
+                  <div className="adm-kpi-value" style={{ color: 'var(--adm-accent-blue, #055dff)' }}>{formatInr(activeRun.totalNetPay)}</div>
                   <div className="adm-kpi-delta"><span>Status: {activeRun.status}</span></div>
                 </div>
               </div>
@@ -204,13 +204,13 @@ export const PayrollView: React.FC<PayrollViewProps> = ({ hrData, onRefreshHr })
                           <td>
                             {formatInr(entry.grossEarnings)}
                             {(entry.bonus > 0 || entry.reimbursement > 0) && (
-                              <div style={{ fontSize: '11px', color: '#10b981' }}>
+                              <div style={{ fontSize: '11px', color: 'var(--adm-accent-blue, #055dff)' }}>
                                 Incl. Bonus/Reimb: {formatInr(entry.bonus + entry.reimbursement)}
                               </div>
                             )}
                           </td>
                           <td style={{ color: '#f59e0b' }}>-{formatInr(entry.totalDeductions)}</td>
-                          <td style={{ fontWeight: 800, color: '#10b981' }}>{formatInr(entry.netPay)}</td>
+                          <td style={{ fontWeight: 800, color: 'var(--adm-accent-blue, #055dff)' }}>{formatInr(entry.netPay)}</td>
                           <td>
                             <div>{entry.bankAccount}</div>
                             <div style={{ fontSize: '11px', color: 'var(--adm-text-subtle)' }}>PAN: {entry.pan}</div>
@@ -269,7 +269,7 @@ export const PayrollView: React.FC<PayrollViewProps> = ({ hrData, onRefreshHr })
                       <td>{formatInr(s.hraMonthly)}</td>
                       <td>{formatInr(s.specialAllowance)}</td>
                       <td style={{ color: '#f59e0b' }}>-{formatInr(dedMo)}</td>
-                      <td style={{ fontWeight: 700, color: '#10b981' }}>{formatInr(grossMo - dedMo)}</td>
+                      <td style={{ fontWeight: 700, color: 'var(--adm-accent-blue, #055dff)' }}>{formatInr(grossMo - dedMo)}</td>
                     </tr>
                   );
                 })}
@@ -489,7 +489,7 @@ export const PayrollView: React.FC<PayrollViewProps> = ({ hrData, onRefreshHr })
 
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px', marginBottom: '18px' }}>
                 <div style={{ border: '1px solid var(--adm-border)', borderRadius: '8px', padding: '12px' }}>
-                  <h4 style={{ margin: '0 0 10px', color: '#10b981' }}>Earnings</h4>
+                  <h4 style={{ margin: '0 0 10px', color: 'var(--adm-accent-blue, #055dff)' }}>Earnings</h4>
                   <div className="hr-slip-row"><span>Basic Salary</span><span>{formatInr(payslipEntry.entry.basic)}</span></div>
                   <div className="hr-slip-row"><span>House Rent Allowance (HRA)</span><span>{formatInr(payslipEntry.entry.hra)}</span></div>
                   <div className="hr-slip-row"><span>Special Allowance</span><span>{formatInr(payslipEntry.entry.specialAllowance)}</span></div>
@@ -508,9 +508,9 @@ export const PayrollView: React.FC<PayrollViewProps> = ({ hrData, onRefreshHr })
                 </div>
               </div>
 
-              <div style={{ padding: '14px 18px', borderRadius: '10px', background: 'rgba(16,185,129,0.12)', border: '1px solid rgba(16,185,129,0.3)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div style={{ padding: '14px 18px', borderRadius: '10px', background: 'rgba(5,93,255,0.12)', border: '1px solid rgba(5,93,255,0.3)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <span style={{ fontWeight: 700 }}>Net Salary Disbursed</span>
-                <span style={{ fontSize: '20px', fontWeight: 900, color: '#10b981' }}>
+                <span style={{ fontSize: '20px', fontWeight: 900, color: 'var(--adm-accent-blue, #055dff)' }}>
                   {formatInr(payslipEntry.entry.netPay)}
                 </span>
               </div>

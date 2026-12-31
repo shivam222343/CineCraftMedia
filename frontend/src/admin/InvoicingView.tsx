@@ -157,9 +157,9 @@ export const InvoicingView: React.FC<InvoicingViewProps> = ({
         </div>
 
         <div className="adm-kpi-card">
-          <div className="adm-kpi-glow" style={{ background: 'linear-gradient(90deg, #10b981, #055dff)' }} />
+          <div className="adm-kpi-glow" style={{ background: 'linear-gradient(90deg, #ff5121, #055dff)' }} />
           <div className="adm-kpi-label">Paid & Settled Revenue</div>
-          <div className="adm-kpi-value" style={{ color: '#34d399' }}>${totalPaid.toLocaleString()}</div>
+          <div className="adm-kpi-value" style={{ color: 'var(--adm-accent-blue, #055dff)' }}>${totalPaid.toLocaleString()}</div>
         </div>
 
         <div className="adm-kpi-card">
@@ -225,17 +225,17 @@ export const InvoicingView: React.FC<InvoicingViewProps> = ({
                       </span>
                     </td>
                     <td>
-                      <div style={{ fontWeight: 600, color: '#fff' }}>{inv.clientName}</div>
-                      <div style={{ fontSize: '12px', color: '#94a3b8' }}>{inv.clientCompany || inv.clientEmail}</div>
+                      <div style={{ fontWeight: 600, color: 'var(--adm-text)' }}>{inv.clientName}</div>
+                      <div style={{ fontSize: '12px', color: 'var(--adm-text-muted)' }}>{inv.clientCompany || inv.clientEmail}</div>
                     </td>
                     <td>
-                      <span style={{ fontSize: '12px', color: '#94a3b8' }}>{inv.issueDate}</span>
+                      <span style={{ fontSize: '12px', color: 'var(--adm-text-muted)' }}>{inv.issueDate}</span>
                     </td>
                     <td>
-                      <span style={{ fontSize: '12px', color: '#cbd5e1' }}>{inv.dueDate}</span>
+                      <span style={{ fontSize: '12px', color: 'var(--adm-text-muted)' }}>{inv.dueDate}</span>
                     </td>
                     <td>
-                      <span style={{ fontWeight: 700, color: '#fff' }}>
+                      <span style={{ fontWeight: 700, color: 'var(--adm-text)' }}>
                         {inv.currency} {inv.totalAmount.toLocaleString()}
                       </span>
                     </td>
@@ -437,7 +437,7 @@ export const InvoicingView: React.FC<InvoicingViewProps> = ({
                           onChange={(e) => handleUpdateLineItem(idx, 'unitPrice', e.target.value)}
                           required
                         />
-                        <div style={{ fontSize: '13px', fontWeight: 600, color: '#fff', textAlign: 'right' }}>
+                        <div style={{ fontSize: '13px', fontWeight: 600, color: 'var(--adm-text)', textAlign: 'right' }}>
                           ${(item.quantity * item.unitPrice).toLocaleString()}
                         </div>
                         <button
@@ -488,20 +488,20 @@ export const InvoicingView: React.FC<InvoicingViewProps> = ({
                   </div>
 
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', justifyContent: 'center', borderLeft: '1px solid var(--adm-border)', paddingLeft: '20px' }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '13px', color: '#94a3b8' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '13px', color: 'var(--adm-text-muted)' }}>
                       <span>Subtotal:</span>
-                      <span style={{ fontWeight: 600, color: '#fff' }}>${calculatedSubtotal.toFixed(2)}</span>
+                      <span style={{ fontWeight: 600, color: 'var(--adm-text)' }}>${calculatedSubtotal.toFixed(2)}</span>
                     </div>
                     {calculatedDiscountAmount > 0 && (
-                      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '13px', color: '#94a3b8' }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '13px', color: 'var(--adm-text-muted)' }}>
                         <span>Discount ({discountPercentage}%):</span>
-                        <span style={{ color: '#34d399' }}>-${calculatedDiscountAmount.toFixed(2)}</span>
+                        <span style={{ color: 'var(--adm-accent-blue, #055dff)' }}>-${calculatedDiscountAmount.toFixed(2)}</span>
                       </div>
                     )}
                     {calculatedTaxAmount > 0 && (
-                      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '13px', color: '#94a3b8' }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '13px', color: 'var(--adm-text-muted)' }}>
                         <span>Estimated Tax ({taxPercentage}%):</span>
-                        <span style={{ color: '#e2e8f0' }}>+${calculatedTaxAmount.toFixed(2)}</span>
+                        <span style={{ color: 'var(--adm-text)' }}>+${calculatedTaxAmount.toFixed(2)}</span>
                       </div>
                     )}
                     <div
@@ -626,7 +626,7 @@ export const InvoicingView: React.FC<InvoicingViewProps> = ({
                     <span>${previewInvoice.subtotal.toFixed(2)}</span>
                   </div>
                   {previewInvoice.discountAmount > 0 && (
-                    <div style={{ display: 'flex', justifyContent: 'space-between', color: '#10b981' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', color: '#055dff' }}>
                       <span>Discount:</span>
                       <span>-${previewInvoice.discountAmount.toFixed(2)}</span>
                     </div>

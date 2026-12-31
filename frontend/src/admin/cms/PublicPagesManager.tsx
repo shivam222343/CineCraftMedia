@@ -52,9 +52,9 @@ const SECTION_META: Record<PublicSectionSlug, { title: string; subtitle: string;
     badge: 'Events & Work',
   },
   'site-about': {
-    title: 'About & Ethos Manager',
-    subtitle: 'Manage About section copy, interactive accordion pillars, team photography, and floating callout cards.',
-    badge: 'Why Cinecraft',
+    title: 'About Us Section & Page (/about)',
+    subtitle: 'Manage About Us copy, interactive ethos pillars, team photography, and technical capability cards shown on both Home and /about.',
+    badge: 'About Us',
   },
   'site-studios': {
     title: 'Commercial Showcase Banner',
@@ -200,7 +200,7 @@ export const PublicPagesManager: React.FC<PublicPagesManagerProps> = ({ sectionK
         <div className="adm-view-title">
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '4px' }}>
             <span className="hr-kpi-pill blue">{meta.badge}</span>
-            <span style={{ fontSize: '12px', color: '#10b981', fontWeight: 600 }}>● Live Site Synced</span>
+            <span style={{ fontSize: '12px', color: 'var(--adm-accent-blue, #055dff)', fontWeight: 600 }}>● Live Site Synced</span>
           </div>
           <h1>{meta.title}</h1>
           <p>{meta.subtitle}</p>
@@ -1869,7 +1869,7 @@ export const PublicPagesManager: React.FC<PublicPagesManagerProps> = ({ sectionK
                             width: '36px',
                             height: '36px',
                             borderRadius: '50%',
-                            background: 'rgba(255,255,255,0.06)',
+                            background: 'var(--adm-surface-light)',
                             border: '1px solid var(--adm-border)',
                             color: 'var(--adm-text)',
                             display: 'inline-flex',

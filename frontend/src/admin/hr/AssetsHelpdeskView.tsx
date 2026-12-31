@@ -219,7 +219,7 @@ export const AssetsHelpdeskView: React.FC<AssetsHelpdeskViewProps> = ({ hrData, 
                         {t.ticketNumber} • {t.description}
                       </div>
                       {t.resolutionNote && (
-                        <div style={{ fontSize: '11.5px', color: '#10b981', marginTop: '4px' }}>
+                        <div style={{ fontSize: '11.5px', color: 'var(--adm-accent-blue, #055dff)', marginTop: '4px' }}>
                           Note: {t.resolutionNote}
                         </div>
                       )}
@@ -295,7 +295,7 @@ export const AssetsHelpdeskView: React.FC<AssetsHelpdeskViewProps> = ({ hrData, 
               <p style={{ margin: '0 0 14px', fontSize: '12.5px', color: 'var(--adm-text-muted)', lineHeight: 1.5 }}>
                 {pol.summary}
               </p>
-              <div style={{ fontSize: '12px', color: '#10b981', fontWeight: 600 }}>
+              <div style={{ fontSize: '12px', color: 'var(--adm-accent-blue, #055dff)', fontWeight: 600 }}>
                 ✓ Acknowledged by {pol.acknowledgedCount} / {pol.totalEmployees} Employees
               </div>
             </div>

@@ -58,9 +58,9 @@ const seedDatabase = async () => {
           secondaryCtaLink: '#services-stack',
         },
         about: {
-          eyebrow: 'Why CineCraft',
-          title: 'Where Visionary Stories Meet Relentless Craftsmanship',
-          description: 'From high-octane commercial productions to award-winning cinematic features, we empower creators with state-of-the-art camera systems, precision optics, and bespoke soundstages.',
+          eyebrow: 'About Us',
+          title: 'Real craft. Real people.',
+          description: 'From humble beginnings to a full-service creative powerhouse, Cinecraft Media is a nimble 360° agency with the ability to work across the whole campaign, or to focus on specific deliverables.',
           bulletPoints: [
             { title: 'Global Cinema Cameras', description: 'ARRI Alexa 35, Sony Venice 2, RED V-Raptor XL packages.' },
             { title: 'Bespoke Optics', description: 'Cooke Anamorphic, Master Primes, and vintage rehoused lenses.' },

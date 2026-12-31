@@ -4,6 +4,19 @@ import { User } from '../models/User.js';
 import { getIsMongoConnected } from './db.js';
 import { isEmailApprovedAsync, createAccessRequest } from '../services/notificationService.js';
 
+const extractOAuthGrantsFromReq = (req) => {
+  const grants = [];
+  if (req?.cookies?.cinecraft_permanent_grant) {
+    grants.push(req.cookies.cinecraft_permanent_grant);
+  }
+  if (Array.isArray(req?.oauthGrants)) {
+    grants.push(...req.oauthGrants);
+  } else if (typeof req?.oauthGrant === 'string' && req.oauthGrant) {
+    grants.push(req.oauthGrant);
+  }
+  return grants;
+};
+
 export const configurePassport = () => {
   const clientID = process.env.GOOGLE_CLIENT_ID;
   const clientSecret = process.env.GOOGLE_CLIENT_SECRET;
@@ -34,8 +47,8 @@ export const configurePassport = () => {
             return done(null, false, { message: 'No email found in Google profile.' });
           }
 
-          // Check durable approval across DB Users, AccessRequests, disk fallback, and whitelist
-          const approved = await isEmailApprovedAsync(email);
+          // Check durable approval across DB Users, AccessRequests, Redis, disk fallback, whitelist, and permanent grant proofs
+          const approved = await isEmailApprovedAsync(email, extractOAuthGrantsFromReq(req));
           if (!approved) {
             // Register persistent access request for existing admins to review & approve
             await createAccessRequest({
@@ -67,7 +80,7 @@ export const configurePassport = () => {
                 user.name = profile.displayName || user.name;
                 user.avatar = profile.photos?.[0]?.value || user.avatar;
                 user.lastLogin = new Date();
-                user.role = user.role || 'admin';
+                user.role = user.role === 'superadmin' ? 'superadmin' : 'admin';
                 user.isActive = true;
                 await user.save();
               } else {

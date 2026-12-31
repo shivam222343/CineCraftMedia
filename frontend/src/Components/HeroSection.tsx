@@ -233,13 +233,14 @@ export const HeroSection: React.FC = () => {
           }
           .hero-visual-wrap {
             width: 100% !important;
-            height: 55vh !important;
+            height: 48vh !important;
+            min-height: 310px !important;
             padding: 72px 14px 10px !important; /* 10-15px mobile border side padding */
           }
           .hero-content-wrap {
             width: 100% !important;
             height: auto !important;
-            padding: 14px 16px 88px !important;
+            padding: 16px 16px 185px !important;
             align-items: flex-start !important;
             justify-content: flex-start !important;
           }
@@ -259,16 +260,16 @@ export const HeroSection: React.FC = () => {
             justify-content: flex-start !important;
             width: 100% !important;
             max-width: 100vw !important;
-            bottom: 20px !important;
+            bottom: 92px !important;
             padding: 0 16px !important;
             box-sizing: border-box !important;
           }
           .hero-bottom-logo span:first-child {
-            font-size: clamp(40px, 11vw, 62px) !important;
-            transform: translateY(3px) !important;
+            font-size: clamp(64px, 18vw, 96px) !important;
+            transform: translateY(4px) !important;
           }
           .hero-bottom-logo span:last-child {
-            font-size: clamp(30px, 8.5vw, 48px) !important;
+            font-size: clamp(48px, 13.5vw, 72px) !important;
           }
         }
       `}</style>

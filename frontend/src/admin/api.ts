@@ -30,8 +30,9 @@ export const getSocketUrl = (): string => {
   return `${isSecure ? 'wss' : 'ws'}://${host}`;
 };
 
-// Local storage key for JWT token
+// Local storage keys for session JWT & permanent admin grants
 const TOKEN_KEY = 'cinecraft_admin_jwt';
+const GRANTS_STORAGE_KEY = 'cinecraft_permanent_grants_v1';
 
 export const getStoredToken = (): string | null => {
   return localStorage.getItem(TOKEN_KEY);
@@ -45,6 +46,40 @@ export const clearStoredToken = (): void => {
   localStorage.removeItem(TOKEN_KEY);
 };
 
+export const getPermanentGrantsMap = (): Record<string, string> => {
+  try {
+    const raw = localStorage.getItem(GRANTS_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+};
+
+export const setStoredPermanentGrant = (email: string, grantToken?: string): void => {
+  const clean = (email || '').toLowerCase().trim();
+  if (!clean || !grantToken) return;
+  try {
+    const map = getPermanentGrantsMap();
+    map[clean] = grantToken;
+    localStorage.setItem(GRANTS_STORAGE_KEY, JSON.stringify(map));
+  } catch {}
+};
+
+export const getStoredPermanentGrant = (email?: string): string | null => {
+  const map = getPermanentGrantsMap();
+  if (email) {
+    return map[email.toLowerCase().trim()] || null;
+  }
+  const vals = Object.values(map).filter(Boolean);
+  return vals[0] || null;
+};
+
+export const getAllPermanentGrants = (): string[] => {
+  return Object.values(getPermanentGrantsMap()).filter((v): v is string => typeof v === 'string' && v.length > 0);
+};
+
 // Generic fetch wrapper with graceful fallback to in-memory mock if backend offline
 async function apiRequest<T>(endpoint: string, options: RequestInit = {}, fallbackData: T): Promise<{ data: T; isLive: boolean }> {
   const token = getStoredToken();
@@ -56,6 +91,10 @@ async function apiRequest<T>(endpoint: string, options: RequestInit = {}, fallba
 
   if (token) {
     headers.set('Authorization', `Bearer ${token}`);
+  }
+  const firstGrant = getStoredPermanentGrant();
+  if (firstGrant) {
+    headers.set('x-admin-grant', firstGrant);
   }
 
   try {
@@ -95,11 +134,13 @@ export const apiGetCurrentUser = async (): Promise<AdminUser | null> => {
   const token = getStoredToken();
   if (!token) return null;
 
+  const grant = getStoredPermanentGrant();
   try {
     const res = await fetch(`${API_BASE}/auth/me`, {
       method: 'GET',
       headers: {
         Authorization: `Bearer ${token}`,
+        ...(grant ? { 'x-admin-grant': grant } : {}),
       },
       credentials: 'include',
     });
@@ -107,6 +148,9 @@ export const apiGetCurrentUser = async (): Promise<AdminUser | null> => {
     if (res.ok) {
       const data = await res.json();
       if (data.success && data.user) {
+        if (data.permanentGrantToken && data.user.email) {
+          setStoredPermanentGrant(data.user.email, data.permanentGrantToken);
+        }
         return data.user as AdminUser;
       }
     } else if (res.status === 401 || res.status === 403) {
@@ -124,17 +168,23 @@ export const apiAdminLogin = async (
   email: string,
   password?: string
 ): Promise<{ success: boolean; user?: AdminUser; token?: string; pendingApproval?: boolean; message?: string }> => {
+  const cleanEmail = email.trim().toLowerCase();
+  const permanentGrantToken = getStoredPermanentGrant(cleanEmail);
   try {
     const res = await fetch(`${API_BASE}/auth/dev-login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: email.trim().toLowerCase(), password }),
+      credentials: 'include',
+      body: JSON.stringify({ email: cleanEmail, password, permanentGrantToken }),
     });
 
     const data = await res.json().catch(() => ({}));
     if (res.ok && data.success !== false) {
       if (data.token) {
         setStoredToken(data.token);
+      }
+      if (data.permanentGrantToken) {
+        setStoredPermanentGrant(cleanEmail, data.permanentGrantToken);
       }
       return { success: true, user: data.user, token: data.token };
     }
@@ -163,17 +213,23 @@ export const apiSubmitAccessRequest = async (
   email: string,
   name?: string
 ): Promise<{ success: boolean; status: string; pendingApproval?: boolean; message?: string; token?: string; user?: AdminUser }> => {
+  const cleanEmail = email.trim().toLowerCase();
+  const permanentGrantToken = getStoredPermanentGrant(cleanEmail);
   try {
     const res = await fetch(`${API_BASE}/auth/request-access`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: email.trim().toLowerCase(), name }),
+      credentials: 'include',
+      body: JSON.stringify({ email: cleanEmail, name, permanentGrantToken }),
     });
 
     const data = await res.json().catch(() => ({}));
     if (res.ok) {
       if (data.status === 'approved' && data.token) {
         setStoredToken(data.token);
+      }
+      if (data.permanentGrantToken) {
+        setStoredPermanentGrant(cleanEmail, data.permanentGrantToken);
       }
       return {
         success: true,
@@ -201,18 +257,25 @@ export const apiSubmitAccessRequest = async (
 
 export const apiCheckRequestStatus = async (
   email: string
-): Promise<{ success: boolean; status: 'pending' | 'approved' | 'rejected' | 'none'; token?: string; user?: AdminUser }> => {
+): Promise<{ success: boolean; status: 'pending' | 'approved' | 'rejected' | 'none'; token?: string; permanentGrantToken?: string; user?: AdminUser }> => {
+  const cleanEmail = email.trim().toLowerCase();
+  const grant = getStoredPermanentGrant(cleanEmail);
   try {
-    const res = await fetch(`${API_BASE}/auth/request-status?email=${encodeURIComponent(email.trim().toLowerCase())}`);
+    const query = `email=${encodeURIComponent(cleanEmail)}${grant ? `&grant=${encodeURIComponent(grant)}` : ''}`;
+    const res = await fetch(`${API_BASE}/auth/request-status?${query}`, { credentials: 'include' });
     if (res.ok) {
       const data = await res.json();
       if (data.status === 'approved' && data.token) {
         setStoredToken(data.token);
       }
+      if (data.permanentGrantToken) {
+        setStoredPermanentGrant(cleanEmail, data.permanentGrantToken);
+      }
       return {
         success: true,
         status: data.status || 'none',
         token: data.token,
+        permanentGrantToken: data.permanentGrantToken,
         user: data.user,
       };
     }

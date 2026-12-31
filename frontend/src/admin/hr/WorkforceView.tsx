@@ -544,7 +544,7 @@ export const WorkforceView: React.FC<WorkforceViewProps> = ({ hrData, onRefreshH
                             Mark Exit Cleared
                           </button>
                         ) : (
-                          <span style={{ fontSize: '12px', color: '#10b981', fontWeight: 600 }}>F&F Closed ✓</span>
+                          <span style={{ fontSize: '12px', color: 'var(--adm-accent-blue, #055dff)', fontWeight: 600 }}>F&F Closed ✓</span>
                         )}
                       </td>
                     </tr>
@@ -851,7 +851,7 @@ export const WorkforceView: React.FC<WorkforceViewProps> = ({ hrData, onRefreshH
               {profileTab === 'lifecycle' && (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
                   {selectedEmp.status === 'Probation' && (
-                    <div style={{ padding: '14px', borderRadius: '10px', border: '1px solid rgba(16,185,129,0.35)', background: 'rgba(16,185,129,0.08)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <div style={{ padding: '14px', borderRadius: '10px', border: '1px solid rgba(5,93,255,0.35)', background: 'rgba(5,93,255,0.08)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                       <div>
                         <strong>Confirm Probation Period</strong>
                         <div style={{ fontSize: '12px', color: 'var(--adm-text-muted)' }}>Transition employee to permanent Full-Time active status.</div>

@@ -164,7 +164,7 @@ export const INITIAL_HR_SNAPSHOT: HrmsStoreSnapshot = {
       gender: 'Male',
       shiftId: 'shift-postnight',
       shiftName: 'Post-Production DI / VFX Night',
-      avatarColor: '#10b981',
+      avatarColor: '#e11d48',
       bankDetails: {
         bankName: 'Axis Bank',
         accountNumber: '9180100482910',
@@ -500,7 +500,7 @@ export const INITIAL_HR_SNAPSHOT: HrmsStoreSnapshot = {
   leavePolicies: [
     { id: 'pol-cl', name: 'Casual Leave', code: 'CL', annualQuota: 12, accrualType: 'Monthly', carryForwardLimit: 0, encashable: false, requiresDocumentAfterDays: 3, color: '#055dff' },
     { id: 'pol-sl', name: 'Sick / Medical Leave', code: 'SL', annualQuota: 10, accrualType: 'Annual Upfront', carryForwardLimit: 2, encashable: false, requiresDocumentAfterDays: 2, color: '#f59e0b' },
-    { id: 'pol-el', name: 'Earned / Privilege Leave', code: 'EL', annualQuota: 18, accrualType: 'Monthly', carryForwardLimit: 15, encashable: true, requiresDocumentAfterDays: 0, color: '#10b981' },
+    { id: 'pol-el', name: 'Earned / Privilege Leave', code: 'EL', annualQuota: 18, accrualType: 'Monthly', carryForwardLimit: 15, encashable: true, requiresDocumentAfterDays: 0, color: '#ff5121' },
     { id: 'pol-co', name: 'Compensatory Off (Weekend Shoot)', code: 'CO', annualQuota: 12, accrualType: 'Monthly', carryForwardLimit: 4, encashable: false, requiresDocumentAfterDays: 0, color: '#a855f7' },
   ],
 

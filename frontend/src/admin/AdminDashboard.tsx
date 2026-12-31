@@ -15,6 +15,7 @@ import {
   clearStoredToken,
   getStoredToken,
   setStoredToken,
+  setStoredPermanentGrant,
   apiGetCurrentUser,
   apiLogout,
   apiSetPassword,
@@ -45,6 +46,7 @@ import { PerformanceHiringView } from './hr/PerformanceHiringView';
 import { AssetsHelpdeskView } from './hr/AssetsHelpdeskView';
 import { MeetingsView } from './hr/MeetingsView';
 import { OperationsCrmView } from './hr/OperationsCrmView';
+import { BannerPatternSvg, DockQuickIcon } from './hr/AdminVectors';
 import { PublicPagesManager, type PublicSectionSlug } from './cms/PublicPagesManager';
 
 export type AdminTab =
@@ -139,6 +141,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBackToPublicSi
 
   const contentBodyRef = useRef<HTMLDivElement>(null);
 
+  // UI Shell State (HROne slim rail pin + global search + app launcher)
+  const [sidebarPinned, setSidebarPinned] = useState<boolean>(false);
+  const [searchQuery, setSearchQuery] = useState<string>('');
+  const [isSearchFocused, setIsSearchFocused] = useState<boolean>(false);
+  const [appLauncherOpen, setAppLauncherOpen] = useState<boolean>(false);
+
   // Core CMS Data States
   const [theme, setTheme] = useState<ThemeConfig>(INITIAL_THEME);
   const [sections, setSections] = useState<SectionContent>(INITIAL_SECTIONS);
@@ -176,6 +184,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBackToPublicSi
       setIsAuthChecking(true);
       const params = new URLSearchParams(window.location.search);
       const urlToken = params.get('token');
+      const urlGrant = params.get('grant');
       if (urlToken) {
         setStoredToken(urlToken);
         const needsPassword = params.get('needs_password') === 'true';
@@ -188,6 +197,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBackToPublicSi
       const verifiedUser = await apiGetCurrentUser();
       if (isMounted) {
         if (verifiedUser) {
+          if (urlGrant && verifiedUser.email) {
+            setStoredPermanentGrant(verifiedUser.email, urlGrant);
+          }
           setCurrentUser(verifiedUser);
           if (verifiedUser.passwordSet === false) {
             setShowSetPasswordModal(true);
@@ -482,6 +494,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBackToPublicSi
   const pendingLeavesCount = hrData.leaves.filter((l) => l.status === 'Pending').length;
   const pendingRegCount = hrData.attendance.filter((a) => a.regularizationRequest?.status === 'Pending').length;
   const openTicketsCount = hrData.tickets.filter((t) => t.status === 'Open' || t.status === 'In Progress').length;
+  const pendingAccessCount = notifications.filter((n) => n.type === 'access_request' && n.status === 'pending').length;
+  const unreadNotifCount = notifications.filter((n) => !n.read).length;
+  const totalBellCount = Math.max(unreadNotifCount, pendingAccessCount + pendingLeavesCount + pendingRegCount);
+
   const userInitials = (currentUser.name || 'Admin')
     .split(' ')
     .map((p) => p[0])
@@ -489,445 +505,742 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBackToPublicSi
     .slice(0, 2)
     .toUpperCase();
 
+  const cleanSearch = searchQuery.trim().toLowerCase();
+  const matchingTabs = cleanSearch
+    ? (Object.keys(TAB_CONFIG) as AdminTab[])
+        .filter(
+          (k) =>
+            TAB_CONFIG[k].label.toLowerCase().includes(cleanSearch) ||
+            TAB_CONFIG[k].title.toLowerCase().includes(cleanSearch) ||
+            TAB_CONFIG[k].group.toLowerCase().includes(cleanSearch)
+        )
+        .slice(0, 6)
+    : [];
+  const matchingEmployees = cleanSearch
+    ? hrData.employees
+        .filter(
+          (emp) =>
+            emp.fullName.toLowerCase().includes(cleanSearch) ||
+            emp.department.toLowerCase().includes(cleanSearch) ||
+            emp.designation.toLowerCase().includes(cleanSearch)
+        )
+        .slice(0, 4)
+    : [];
+
   return (
     <div className="adm-root">
-      {/* Sidebar Navigation */}
-      <aside className="adm-sidebar">
-        {/* Brand Header with Cinecraft Logo */}
-        <div className="adm-sidebar-brand">
-          <div className="adm-brand-logo-container">
-            <CinecraftMediaLogo height={30} />
+      {/* HROne Top Deep Brand Utility Bar */}
+      <header className="hr-top-utility-bar">
+        <div className="hr-top-brand-wrap">
+          <div
+            onClick={() => handleTabClick('dashboard')}
+            style={{ display: 'flex', alignItems: 'center', gap: '10px', cursor: 'pointer' }}
+          >
+            <CinecraftMediaLogo height={26} />
+            <span className="hr-top-org-name">CINECRAFT STUDIO PORTAL</span>
           </div>
-          <div className="adm-brand-text">
-            <h2 style={{ margin: 0, padding: 0, display: 'flex', alignItems: 'baseline', lineHeight: 1 }}>
-              <span style={{ display: 'inline-flex', alignItems: 'baseline', gap: '1px' }}>
-                <span
-                  className="adm-brand-cine"
-                  style={{
-                    fontFamily: 'var(--font-script, "Scribo", cursive, sans-serif)',
-                    fontSize: '22px',
-                    fontWeight: 400,
-                    color: '#ff5121',
-                    lineHeight: 1,
-                    letterSpacing: '-0.5px',
-                    textTransform: 'none',
-                  }}
-                >
-                  Cine
-                </span>
-                <span
-                  className="adm-brand-craft"
-                  style={{
-                    fontFamily: 'var(--font-heading, "Owners Wide", -apple-system, BlinkMacSystemFont, sans-serif)',
-                    fontSize: '16px',
-                    fontWeight: 700,
-                    letterSpacing: '0.3px',
-                    textTransform: 'lowercase',
-                    lineHeight: 1,
-                    color: activeTheme === 'light' ? '#1c1815' : '#fcf2bd',
-                  }}
-                >
-                  craft
-                </span>
-              </span>
-            </h2>
-            <span className="adm-brand-subtitle">Admin &amp; CMS Console</span>
+
+          <div className="hr-top-mode-pills">
+            <button
+              type="button"
+              className={`hr-top-mode-pill ${TAB_CONFIG[activeTab].group === 'HROne Suite' || activeTab === 'operations' ? 'active' : ''}`}
+              onClick={() => handleTabClick('dashboard')}
+            >
+              HR &amp; Ops Suite
+            </button>
+            <button
+              type="button"
+              className={`hr-top-mode-pill ${TAB_CONFIG[activeTab].group === 'Public Website' ? 'active' : ''}`}
+              onClick={() => handleTabClick('site-hero')}
+            >
+              Website CMS
+            </button>
           </div>
         </div>
 
-        {/* Primary Nav Links */}
-        <nav className="adm-nav-group">
-          {/* ============================================================== */}
-          {/* TOP SECTION: PUBLIC WEBSITE & PAGE SECTIONS MANAGER            */}
-          {/* ============================================================== */}
-          <div className="adm-nav-label" style={{ color: 'var(--adm-primary)' }}>
-            Public Website CMS
+        {/* Center Command Search Bar */}
+        <div className="hr-top-search-center">
+          <div className="hr-top-search-box">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#ff5121" strokeWidth="2.4">
+              <circle cx="11" cy="11" r="8"></circle>
+              <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+            </svg>
+            <input
+              type="text"
+              value={searchQuery}
+              onFocus={() => setIsSearchFocused(true)}
+              onBlur={() => setTimeout(() => setIsSearchFocused(false), 180)}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search for actions, pages, requests, people..."
+              aria-label="Global admin search"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                style={{ border: 'none', background: 'none', color: '#71717a', cursor: 'pointer', fontSize: '12px' }}
+              >
+                ✕
+              </button>
+            )}
           </div>
 
           <button
-            className={`adm-nav-item ${activeTab === 'site-hero' ? 'active' : ''}`}
-            onClick={() => handleTabClick('site-hero')}
-          >
-            <svg className="adm-nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              <rect x="2" y="3" width="20" height="14" rx="2" ry="2"></rect>
-              <line x1="8" y1="21" x2="16" y2="21"></line>
-              <line x1="12" y1="17" x2="12" y2="21"></line>
-            </svg>
-            <span className="adm-nav-text">Hero &amp; Showreel</span>
-          </button>
-
-          <button
-            className={`adm-nav-item ${activeTab === 'site-services' ? 'active' : ''}`}
-            onClick={() => handleTabClick('site-services')}
-          >
-            <svg className="adm-nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              <rect x="3" y="3" width="18" height="18" rx="2"></rect>
-              <path d="M3 9h18"></path>
-              <path d="M9 21V9"></path>
-            </svg>
-            <span className="adm-nav-text">Services</span>
-          </button>
-
-          <button
-            className={`adm-nav-item ${activeTab === 'site-work' ? 'active' : ''}`}
-            onClick={() => handleTabClick('site-work')}
-          >
-            <svg className="adm-nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              <rect x="2" y="2" width="20" height="20" rx="2.18" ry="2.18"></rect>
-              <line x1="7" y1="2" x2="7" y2="22"></line>
-              <line x1="17" y1="2" x2="17" y2="22"></line>
-              <line x1="2" y1="12" x2="22" y2="12"></line>
-            </svg>
-            <span className="adm-nav-text">Work / Portfolio</span>
-          </button>
-
-          <button
-            className={`adm-nav-item ${activeTab === 'site-about' ? 'active' : ''}`}
-            onClick={() => handleTabClick('site-about')}
-          >
-            <svg className="adm-nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              <circle cx="12" cy="12" r="10"></circle>
-              <line x1="12" y1="16" x2="12" y2="12"></line>
-              <line x1="12" y1="8" x2="12.01" y2="8"></line>
-            </svg>
-            <span className="adm-nav-text">About / Ethos</span>
-          </button>
-
-          <button
-            className={`adm-nav-item ${activeTab === 'site-studios' ? 'active' : ''}`}
-            onClick={() => handleTabClick('site-studios')}
-          >
-            <svg className="adm-nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path>
-              <circle cx="12" cy="13" r="4"></circle>
-            </svg>
-            <span className="adm-nav-text">Showcase Banner</span>
-          </button>
-
-          <button
-            className={`adm-nav-item ${activeTab === 'site-footer' ? 'active' : ''}`}
-            onClick={() => handleTabClick('site-footer')}
-          >
-            <svg className="adm-nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path>
-              <circle cx="12" cy="10" r="3"></circle>
-            </svg>
-            <span className="adm-nav-text">Footer &amp; Contact</span>
-          </button>
-
-          <button
-            className={`adm-nav-item ${activeTab === 'site-social' ? 'active' : ''}`}
-            onClick={() => handleTabClick('site-social')}
-          >
-            <svg className="adm-nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              <circle cx="18" cy="5" r="3"></circle>
-              <circle cx="6" cy="12" r="3"></circle>
-              <circle cx="18" cy="19" r="3"></circle>
-              <line x1="8.59" y1="13.51" x2="15.42" y2="17.49"></line>
-              <line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line>
-            </svg>
-            <span className="adm-nav-text">Social Media</span>
-          </button>
-
-          <button
-            className={`adm-nav-item ${activeTab === 'ccm-studio' ? 'active' : ''}`}
-            onClick={() => handleTabClick('ccm-studio')}
-          >
-            <svg className="adm-nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              <polygon points="12 2 2 7 12 12 22 7 12 2"></polygon>
-              <polyline points="2 17 12 22 22 17"></polyline>
-              <polyline points="2 12 12 17 22 12"></polyline>
-            </svg>
-            <span className="adm-nav-text">CCM Studio</span>
-            <span className="adm-nav-badge">Theme</span>
-          </button>
-
-          {/* ============================================================== */}
-          {/* HRONE WORKFORCE & EMPLOYER MANAGEMENT SUITE                    */}
-          {/* ============================================================== */}
-          <div className="adm-nav-label" style={{ marginTop: '10px' }}>HROne Workforce Suite</div>
-
-          <button
-            className={`adm-nav-item ${activeTab === 'dashboard' ? 'active' : ''}`}
-            onClick={() => handleTabClick('dashboard')}
-          >
-            <svg className="adm-nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              <rect x="3" y="3" width="7" height="9"></rect>
-              <rect x="14" y="3" width="7" height="5"></rect>
-              <rect x="14" y="12" width="7" height="9"></rect>
-              <rect x="3" y="16" width="7" height="5"></rect>
-            </svg>
-            <span className="adm-nav-text">HR Dashboard</span>
-          </button>
-
-          <button
-            className={`adm-nav-item ${activeTab === 'workforce' ? 'active' : ''}`}
+            type="button"
+            className="hr-top-org-btn"
+            title="Open Workforce & Org Chart"
             onClick={() => handleTabClick('workforce')}
           >
-            <svg className="adm-nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
-              <circle cx="9" cy="7" r="4"></circle>
-              <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
-              <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1">
+              <rect x="9" y="3" width="6" height="4" rx="1"></rect>
+              <rect x="3" y="17" width="6" height="4" rx="1"></rect>
+              <rect x="15" y="17" width="6" height="4" rx="1"></rect>
+              <path d="M12 7v5M6 17v-5h12v5"></path>
             </svg>
-            <span className="adm-nav-text">Workforce</span>
-            <span className="adm-nav-badge">{hrData.employees.length}</span>
           </button>
 
-          <button
-            className={`adm-nav-item ${activeTab === 'attendance' ? 'active' : ''}`}
-            onClick={() => handleTabClick('attendance')}
-          >
-            <svg className="adm-nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              <circle cx="12" cy="12" r="10"></circle>
-              <polyline points="12 6 12 12 16 14"></polyline>
-            </svg>
-            <span className="adm-nav-text">Attendance &amp; Shifts</span>
-            {pendingRegCount > 0 && <span className="adm-nav-badge">{pendingRegCount}</span>}
-          </button>
-
-          <button
-            className={`adm-nav-item ${activeTab === 'leaves' ? 'active' : ''}`}
-            onClick={() => handleTabClick('leaves')}
-          >
-            <svg className="adm-nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
-              <line x1="16" y1="2" x2="16" y2="6"></line>
-              <line x1="8" y1="2" x2="8" y2="6"></line>
-              <line x1="3" y1="10" x2="21" y2="10"></line>
-            </svg>
-            <span className="adm-nav-text">Leaves &amp; Holidays</span>
-            {pendingLeavesCount > 0 && <span className="adm-nav-badge">{pendingLeavesCount}</span>}
-          </button>
-
-          <button
-            className={`adm-nav-item ${activeTab === 'payroll' ? 'active' : ''}`}
-            onClick={() => handleTabClick('payroll')}
-          >
-            <svg className="adm-nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              <rect x="2" y="5" width="20" height="14" rx="2"></rect>
-              <line x1="2" y1="10" x2="22" y2="10"></line>
-            </svg>
-            <span className="adm-nav-text">Payroll &amp; Claims</span>
-          </button>
-
-          <button
-            className={`adm-nav-item ${activeTab === 'performance' ? 'active' : ''}`}
-            onClick={() => handleTabClick('performance')}
-          >
-            <svg className="adm-nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              <polyline points="23 6 13.5 15.5 8.5 10.5 1 18"></polyline>
-              <polyline points="17 6 23 6 23 12"></polyline>
-            </svg>
-            <span className="adm-nav-text">PMS &amp; Hiring</span>
-          </button>
-
-          <button
-            className={`adm-nav-item ${activeTab === 'assets' ? 'active' : ''}`}
-            onClick={() => handleTabClick('assets')}
-          >
-            <svg className="adm-nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
-            </svg>
-            <span className="adm-nav-text">Assets &amp; Helpdesk</span>
-            {openTicketsCount > 0 && <span className="adm-nav-badge">{openTicketsCount}</span>}
-          </button>
-
-          <button
-            className={`adm-nav-item ${activeTab === 'meetings' ? 'active' : ''}`}
-            onClick={() => handleTabClick('meetings')}
-          >
-            <svg className="adm-nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              <polygon points="23 7 16 12 23 17 23 7"></polygon>
-              <rect x="1" y="5" width="15" height="14" rx="2" ry="2"></rect>
-            </svg>
-            <span className="adm-nav-text">Meetings</span>
-          </button>
-
-          {/* ============================================================== */}
-          {/* CLIENT BUSINESS & BILLING                                      */}
-          {/* ============================================================== */}
-          <div className="adm-nav-label" style={{ marginTop: '10px' }}>Client Operations</div>
-
-          <button
-            className={`adm-nav-item ${activeTab === 'operations' ? 'active' : ''}`}
-            onClick={() => handleTabClick('operations')}
-          >
-            <svg className="adm-nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              <rect x="2" y="7" width="20" height="14" rx="2" ry="2"></rect>
-              <path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"></path>
-            </svg>
-            <span className="adm-nav-text">Operations &amp; CRM</span>
-          </button>
-        </nav>
-
-        {/* Sidebar Footer with Active Admin Account */}
-        <div className="adm-sidebar-footer">
-          {currentUser && (
-            <div className="adm-user-mini">
-              {currentUser.avatar ? (
-                <img
-                  src={currentUser.avatar}
-                  alt={currentUser.name}
-                  className="adm-user-avatar"
-                />
-              ) : (
-                <div className="adm-user-avatar-initials" title={currentUser.name}>
-                  {userInitials}
+          {isSearchFocused && cleanSearch.length > 0 && (
+            <div className="hr-search-dropdown">
+              {matchingTabs.map((tabKey) => (
+                <button
+                  key={tabKey}
+                  type="button"
+                  className="hr-search-item"
+                  onMouseDown={() => {
+                    handleTabClick(tabKey);
+                    setSearchQuery('');
+                  }}
+                >
+                  <span style={{ fontWeight: 600 }}>{TAB_CONFIG[tabKey].title}</span>
+                  <span className="hr-kpi-pill blue">{TAB_CONFIG[tabKey].group}</span>
+                </button>
+              ))}
+              {matchingEmployees.map((emp) => (
+                <button
+                  key={emp.id}
+                  type="button"
+                  className="hr-search-item"
+                  onMouseDown={() => {
+                    handleTabClick('workforce');
+                    setSearchQuery('');
+                  }}
+                >
+                  <span>
+                    <strong>{emp.fullName}</strong> &bull; <span style={{ color: 'var(--adm-text-muted)' }}>{emp.designation}</span>
+                  </span>
+                  <span className="hr-kpi-pill amber">{emp.department}</span>
+                </button>
+              ))}
+              {matchingTabs.length === 0 && matchingEmployees.length === 0 && (
+                <div style={{ padding: '12px', fontSize: '12.5px', color: 'var(--adm-text-muted)', textAlign: 'center' }}>
+                  No pages or crew members match &ldquo;{searchQuery}&rdquo;
                 </div>
               )}
-              <div className="adm-user-meta">
-                <div className="adm-user-name">{currentUser.name}</div>
-                <div className="adm-user-role">
-                  {currentUser.role === 'superadmin' ? 'Super Admin' : currentUser.role}
-                </div>
-              </div>
             </div>
           )}
+        </div>
 
+        {/* Top Right Action Icons (Live Site, Quick Apps, Notification Bell with Coral Badge, Sign Out) */}
+        <div className="hr-top-actions-right">
           <button
-            className="adm-btn adm-btn-secondary"
-            style={{ width: '100%' }}
+            type="button"
+            className="hr-top-icon-btn"
+            title="View Live Public Website"
             onClick={onBackToPublicSite}
           >
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              <line x1="19" y1="12" x2="5" y2="12"></line>
-              <polyline points="12 19 5 12 12 5"></polyline>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1">
+              <circle cx="12" cy="12" r="10"></circle>
+              <line x1="2" y1="12" x2="22" y2="12"></line>
+              <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path>
             </svg>
-            View Live Public Site
+          </button>
+
+          <button
+            type="button"
+            className="hr-top-icon-btn"
+            title="Quick Module Switcher"
+            onClick={() => setAppLauncherOpen((prev) => !prev)}
+          >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1">
+              <rect x="3" y="3" width="7" height="7" rx="1.5"></rect>
+              <rect x="14" y="3" width="7" height="7" rx="1.5"></rect>
+              <rect x="3" y="14" width="7" height="7" rx="1.5"></rect>
+              <rect x="14" y="14" width="7" height="7" rx="1.5"></rect>
+            </svg>
+          </button>
+
+          <button
+            type="button"
+            className="hr-top-icon-btn"
+            title="Notifications"
+            aria-label="Notifications"
+            onClick={handleOpenNotifications}
+          >
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1">
+              <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path>
+              <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
+            </svg>
+            {totalBellCount > 0 ? (
+              <span className="hr-top-notif-pill">{totalBellCount}</span>
+            ) : hasUnread ? (
+              <span className="hr-top-notif-pill">New</span>
+            ) : null}
+          </button>
+
+          <button
+            type="button"
+            className="hr-top-mode-pill"
+            style={{ background: 'rgba(255, 81, 33, 0.22)', border: '1px solid rgba(255, 81, 33, 0.45)', color: '#fff', padding: '5px 12px' }}
+            onClick={handleLogout}
+          >
+            Sign Out
           </button>
         </div>
-      </aside>
+      </header>
 
-      {/* Main Content Workspace */}
-      <main className="adm-main">
-        {/* Top Header Bar */}
-        <header className="adm-topbar">
-          <div className="adm-breadcrumb">
-            <span className="adm-breadcrumb-sec">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      {/* Main HROne Workspace Body */}
+      <div className="hr-workspace-shell">
+        {/* Slim HROne Icon Rail (Expandable / Pinnable) */}
+        <aside className={`adm-sidebar ${sidebarPinned ? 'pinned-expanded' : ''}`}>
+          <nav className="adm-nav-group">
+            {/* Primary HROne Suite Icons */}
+            <div className="adm-nav-label">{sidebarPinned ? 'HROne Suite' : 'HR'}</div>
+
+            <button
+              title="HR Home Dashboard"
+              className={`adm-nav-item ${activeTab === 'dashboard' ? 'active' : ''}`}
+              onClick={() => handleTabClick('dashboard')}
+            >
+              <svg className="adm-nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#ff5121" strokeWidth="2">
+                <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path>
+                <polyline points="9 22 9 12 15 12 15 22"></polyline>
+              </svg>
+              <span className="adm-nav-text">HR Dashboard</span>
+            </button>
+
+            <button
+              title="Workforce Directory & Org"
+              className={`adm-nav-item ${activeTab === 'workforce' ? 'active' : ''}`}
+              onClick={() => handleTabClick('workforce')}
+            >
+              <svg className="adm-nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#055dff" strokeWidth="2">
+                <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
+                <circle cx="9" cy="7" r="4"></circle>
+                <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
+              </svg>
+              <span className="adm-nav-text">Workforce</span>
+              <span className="adm-nav-badge">{hrData.employees.length}</span>
+            </button>
+
+            <button
+              title="Attendance & Shifts"
+              className={`adm-nav-item ${activeTab === 'attendance' ? 'active' : ''}`}
+              onClick={() => handleTabClick('attendance')}
+            >
+              <svg className="adm-nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#f59e0b" strokeWidth="2">
                 <circle cx="12" cy="12" r="10"></circle>
-                <polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"></polygon>
+                <polyline points="12 6 12 12 16 14"></polyline>
               </svg>
-              {TAB_CONFIG[activeTab].group}
-            </span>
-            <span>/</span>
-            <span className="adm-breadcrumb-cur">{TAB_CONFIG[activeTab].title}</span>
-          </div>
-
-          <div className="adm-topbar-actions">
-            <button
-              className="adm-bell-btn"
-              title="Notifications"
-              aria-label="Notifications"
-              onClick={handleOpenNotifications}
-            >
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path>
-                <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
-              </svg>
-              {hasUnread && <span className="adm-bell-badge"></span>}
+              <span className="adm-nav-text">Attendance &amp; Shifts</span>
+              {pendingRegCount > 0 && <span className="adm-nav-badge">{pendingRegCount}</span>}
             </button>
 
             <button
-              className="adm-btn adm-btn-outline-danger"
-              style={{ padding: '6px 14px', fontSize: '12px' }}
-              onClick={handleLogout}
+              title="Leaves & Studio Holidays"
+              className={`adm-nav-item ${activeTab === 'leaves' ? 'active' : ''}`}
+              onClick={() => handleTabClick('leaves')}
             >
-              Sign Out
+              <svg className="adm-nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#7c3aed" strokeWidth="2">
+                <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
+                <line x1="16" y1="2" x2="16" y2="6"></line>
+                <line x1="8" y1="2" x2="8" y2="6"></line>
+                <line x1="3" y1="10" x2="21" y2="10"></line>
+              </svg>
+              <span className="adm-nav-text">Leaves &amp; Holidays</span>
+              {pendingLeavesCount > 0 && <span className="adm-nav-badge">{pendingLeavesCount}</span>}
             </button>
+
+            <button
+              title="Payroll & Expense Claims"
+              className={`adm-nav-item ${activeTab === 'payroll' ? 'active' : ''}`}
+              onClick={() => handleTabClick('payroll')}
+            >
+              <svg className="adm-nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#0284c7" strokeWidth="2">
+                <rect x="2" y="5" width="20" height="14" rx="2"></rect>
+                <line x1="2" y1="10" x2="22" y2="10"></line>
+              </svg>
+              <span className="adm-nav-text">Payroll &amp; Claims</span>
+            </button>
+
+            <button
+              title="Performance & Hiring ATS"
+              className={`adm-nav-item ${activeTab === 'performance' ? 'active' : ''}`}
+              onClick={() => handleTabClick('performance')}
+            >
+              <svg className="adm-nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#e11d48" strokeWidth="2">
+                <polyline points="23 6 13.5 15.5 8.5 10.5 1 18"></polyline>
+                <polyline points="17 6 23 6 23 12"></polyline>
+              </svg>
+              <span className="adm-nav-text">PMS &amp; Hiring</span>
+            </button>
+
+            <button
+              title="Assets, Policies & Helpdesk"
+              className={`adm-nav-item ${activeTab === 'assets' ? 'active' : ''}`}
+              onClick={() => handleTabClick('assets')}
+            >
+              <svg className="adm-nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#9f1239" strokeWidth="2">
+                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+              </svg>
+              <span className="adm-nav-text">Assets &amp; Desk</span>
+              {openTicketsCount > 0 && <span className="adm-nav-badge">{openTicketsCount}</span>}
+            </button>
+
+            <button
+              title="Meetings & 1-on-1s"
+              className={`adm-nav-item ${activeTab === 'meetings' ? 'active' : ''}`}
+              onClick={() => handleTabClick('meetings')}
+            >
+              <svg className="adm-nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#2563eb" strokeWidth="2">
+                <polygon points="23 7 16 12 23 17 23 7"></polygon>
+                <rect x="1" y="5" width="15" height="14" rx="2" ry="2"></rect>
+              </svg>
+              <span className="adm-nav-text">Meetings</span>
+            </button>
+
+            <button
+              title="Client Operations & CRM"
+              className={`adm-nav-item ${activeTab === 'operations' ? 'active' : ''}`}
+              onClick={() => handleTabClick('operations')}
+            >
+              <svg className="adm-nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#d97706" strokeWidth="2">
+                <rect x="2" y="7" width="20" height="14" rx="2" ry="2"></rect>
+                <path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"></path>
+              </svg>
+              <span className="adm-nav-text">Operations &amp; CRM</span>
+            </button>
+
+            <div className="adm-nav-divider" />
+
+            {/* Public Website CMS Icons */}
+            <div className="adm-nav-label" style={{ color: 'var(--adm-primary)' }}>
+              {sidebarPinned ? 'Public Website CMS' : 'CMS'}
+            </div>
+
+            <button
+              title="Hero & Showreel Manager"
+              className={`adm-nav-item ${activeTab === 'site-hero' ? 'active' : ''}`}
+              onClick={() => handleTabClick('site-hero')}
+            >
+              <svg className="adm-nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#ff5121" strokeWidth="2">
+                <rect x="2" y="3" width="20" height="14" rx="2" ry="2"></rect>
+                <line x1="8" y1="21" x2="16" y2="21"></line>
+                <line x1="12" y1="17" x2="12" y2="21"></line>
+              </svg>
+              <span className="adm-nav-text">Hero &amp; Showreel</span>
+            </button>
+
+            <button
+              title="Services Deck Manager"
+              className={`adm-nav-item ${activeTab === 'site-services' ? 'active' : ''}`}
+              onClick={() => handleTabClick('site-services')}
+            >
+              <svg className="adm-nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#055dff" strokeWidth="2">
+                <rect x="3" y="3" width="18" height="18" rx="2"></rect>
+                <path d="M3 9h18"></path>
+                <path d="M9 21V9"></path>
+              </svg>
+              <span className="adm-nav-text">Services</span>
+            </button>
+
+            <button
+              title="Work & Events Gallery Manager"
+              className={`adm-nav-item ${activeTab === 'site-work' ? 'active' : ''}`}
+              onClick={() => handleTabClick('site-work')}
+            >
+              <svg className="adm-nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#f59e0b" strokeWidth="2">
+                <rect x="2" y="2" width="20" height="20" rx="2.18" ry="2.18"></rect>
+                <line x1="7" y1="2" x2="7" y2="22"></line>
+                <line x1="17" y1="2" x2="17" y2="22"></line>
+                <line x1="2" y1="12" x2="22" y2="12"></line>
+              </svg>
+              <span className="adm-nav-text">Events &amp; Work</span>
+            </button>
+
+            <button
+              title="About / Ethos Manager"
+              className={`adm-nav-item ${activeTab === 'site-about' ? 'active' : ''}`}
+              onClick={() => handleTabClick('site-about')}
+            >
+              <svg className="adm-nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#7c3aed" strokeWidth="2">
+                <circle cx="12" cy="12" r="10"></circle>
+                <line x1="12" y1="16" x2="12" y2="12"></line>
+                <line x1="12" y1="8" x2="12.01" y2="8"></line>
+              </svg>
+              <span className="adm-nav-text">About / Ethos</span>
+            </button>
+
+            <button
+              title="Showcase Banner Manager"
+              className={`adm-nav-item ${activeTab === 'site-studios' ? 'active' : ''}`}
+              onClick={() => handleTabClick('site-studios')}
+            >
+              <svg className="adm-nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#0284c7" strokeWidth="2">
+                <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path>
+                <circle cx="12" cy="13" r="4"></circle>
+              </svg>
+              <span className="adm-nav-text">Showcase Banner</span>
+            </button>
+
+            <button
+              title="Footer & Contact Info"
+              className={`adm-nav-item ${activeTab === 'site-footer' ? 'active' : ''}`}
+              onClick={() => handleTabClick('site-footer')}
+            >
+              <svg className="adm-nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#9f1239" strokeWidth="2">
+                <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path>
+                <circle cx="12" cy="10" r="3"></circle>
+              </svg>
+              <span className="adm-nav-text">Footer &amp; Contact</span>
+            </button>
+
+            <button
+              title="Social Media Links"
+              className={`adm-nav-item ${activeTab === 'site-social' ? 'active' : ''}`}
+              onClick={() => handleTabClick('site-social')}
+            >
+              <svg className="adm-nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#e11d48" strokeWidth="2">
+                <circle cx="18" cy="5" r="3"></circle>
+                <circle cx="6" cy="12" r="3"></circle>
+                <circle cx="18" cy="19" r="3"></circle>
+                <line x1="8.59" y1="13.51" x2="15.42" y2="17.49"></line>
+                <line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line>
+              </svg>
+              <span className="adm-nav-text">Social Media</span>
+            </button>
+
+            <button
+              title="CCM Studio Theme"
+              className={`adm-nav-item ${activeTab === 'ccm-studio' ? 'active' : ''}`}
+              onClick={() => handleTabClick('ccm-studio')}
+            >
+              <svg className="adm-nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#ff5121" strokeWidth="2">
+                <polygon points="12 2 2 7 12 12 22 7 12 2"></polygon>
+                <polyline points="2 17 12 22 22 17"></polyline>
+                <polyline points="2 12 12 17 22 12"></polyline>
+              </svg>
+              <span className="adm-nav-text">CCM Studio</span>
+              <span className="adm-nav-badge">Theme</span>
+            </button>
+          </nav>
+
+          {/* Bottom Pin, All Apps & User Avatar Cluster (HROne Signature) */}
+          <div className="adm-sidebar-footer">
+            <button
+              type="button"
+              className={`adm-rail-action-btn ${sidebarPinned ? 'is-pinned' : ''}`}
+              onClick={() => setSidebarPinned((p) => !p)}
+              title={sidebarPinned ? 'Collapse to compact rail' : 'Pin sidebar labels open'}
+            >
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                <path d="M12 17v5"></path>
+                <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"></path>
+              </svg>
+              {sidebarPinned && <span>Unpin Sidebar</span>}
+            </button>
+
+            <button
+              type="button"
+              className="adm-rail-action-btn"
+              onClick={() => setAppLauncherOpen((prev) => !prev)}
+              title="All Modules Switcher"
+            >
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                <rect x="3" y="3" width="7" height="7" rx="1"></rect>
+                <rect x="14" y="3" width="7" height="7" rx="1"></rect>
+                <rect x="3" y="14" width="7" height="7" rx="1"></rect>
+                <rect x="14" y="14" width="7" height="7" rx="1"></rect>
+              </svg>
+              {sidebarPinned && <span>All Modules</span>}
+            </button>
+
+            {currentUser && (
+              <div className="adm-user-mini" title={`${currentUser.name} (${currentUser.email})`}>
+                {currentUser.avatar ? (
+                  <img src={currentUser.avatar} alt={currentUser.name} className="adm-user-avatar" />
+                ) : (
+                  <div className="adm-user-avatar-initials">{userInitials}</div>
+                )}
+                <div className="adm-user-meta">
+                  <div className="adm-user-name">{currentUser.name}</div>
+                  <div className="adm-user-role">
+                    {currentUser.role === 'superadmin' ? 'Super Admin' : currentUser.role}
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
-        </header>
+        </aside>
 
-        {/* Tab Body Router */}
-        <div className="adm-content-body" ref={contentBodyRef}>
-          {isPublicSectionTab(activeTab) && (
-            <PublicPagesManager
-              sectionKey={activeTab}
-              onSwitchSection={(slug) => handleTabClick(slug)}
-            />
-          )}
+        {/* Main Content Workspace */}
+        <main className="adm-main">
+          <div className="adm-content-body" ref={contentBodyRef}>
+            {/* Unified HROne Contextual Textured Banner & Floating Dock across all sub-pages */}
+            {activeTab !== 'dashboard' && (
+              <>
+                <div className="hr-hero-banner compact">
+                  <BannerPatternSvg />
+                  <div className="hr-hero-left">
+                    <h2 className="hr-hero-greeting">
+                      <span>{TAB_CONFIG[activeTab].title}</span>
+                    </h2>
+                    <p className="hr-hero-subtitle" style={{ marginBottom: 0 }}>
+                      {TAB_CONFIG[activeTab].group} &bull; Managing CineCraft Studio operations &amp; live web experience
+                    </p>
+                  </div>
 
-          {activeTab === 'ccm-studio' && (
-            <CmsStudioView
-              theme={theme}
-              sections={sections}
-              assets={assets}
-              onThemeUpdated={setTheme}
-              onSectionsUpdated={setSections}
-              onAssetsUpdated={setAssets}
-            />
-          )}
+                  <div className="hr-hero-right">
+                    <div className="hr-hero-date">
+                      {new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}
+                    </div>
+                    <div className="hr-hero-cta-row">
+                      <button
+                        type="button"
+                        className="hr-hero-cta-btn"
+                        onClick={() => handleTabClick('dashboard')}
+                      >
+                        &larr; HR Home
+                      </button>
+                      <button
+                        type="button"
+                        className="hr-hero-gear-btn"
+                        title="Open Public Website"
+                        onClick={onBackToPublicSite}
+                      >
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                          <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path>
+                          <polyline points="15 3 21 3 21 9"></polyline>
+                          <line x1="10" y1="14" x2="21" y2="3"></line>
+                        </svg>
+                      </button>
+                    </div>
+                  </div>
+                </div>
 
-          {activeTab === 'dashboard' && (
-            <HrDashboardView
-              currentUser={currentUser}
-              hrData={hrData}
-              notifications={notifications}
-              onRefreshHr={refreshHrData}
-              onNavigateTab={handleTabClick}
-              onApprovePortalAccess={handleApprove}
-              onRejectPortalAccess={handleReject}
-            />
-          )}
+                {/* Floating Subpage Quick-Action Dock */}
+                <div className="hr-floating-dock-wrap">
+                  <div className="hr-floating-dock">
+                    {TAB_CONFIG[activeTab].group === 'Public Website' ? (
+                      <>
+                        {(['site-hero', 'site-services', 'site-work', 'site-about', 'site-studios', 'site-footer', 'site-social', 'ccm-studio'] as AdminTab[]).map(
+                          (cmsTab) => (
+                            <button
+                              key={cmsTab}
+                              type="button"
+                              className={`hr-dock-btn ${activeTab === cmsTab ? 'active' : ''}`}
+                              onClick={() => handleTabClick(cmsTab)}
+                            >
+                              <DockQuickIcon kind={cmsTab === 'ccm-studio' ? 'badge' : 'cms'} />
+                              <span>{TAB_CONFIG[cmsTab].label}</span>
+                            </button>
+                          )
+                        )}
+                      </>
+                    ) : (
+                      <>
+                        {(['dashboard', 'workforce', 'attendance', 'leaves', 'payroll', 'performance', 'assets', 'meetings', 'operations'] as AdminTab[]).map(
+                          (hrTab) => (
+                            <button
+                              key={hrTab}
+                              type="button"
+                              className={`hr-dock-btn ${activeTab === hrTab ? 'active' : ''}`}
+                              onClick={() => handleTabClick(hrTab)}
+                            >
+                              <DockQuickIcon
+                                kind={
+                                  hrTab === 'workforce'
+                                    ? 'team'
+                                    : hrTab === 'payroll'
+                                    ? 'reward'
+                                    : hrTab === 'performance'
+                                    ? 'badge'
+                                    : 'post'
+                                }
+                              />
+                              <span>{TAB_CONFIG[hrTab].label}</span>
+                            </button>
+                          )
+                        )}
+                      </>
+                    )}
+                  </div>
+                </div>
+              </>
+            )}
 
-          {activeTab === 'workforce' && (
-            <WorkforceView hrData={hrData} onRefreshHr={refreshHrData} />
-          )}
+            {isPublicSectionTab(activeTab) && (
+              <PublicPagesManager
+                sectionKey={activeTab}
+                onSwitchSection={(slug) => handleTabClick(slug)}
+              />
+            )}
 
-          {activeTab === 'attendance' && (
-            <AttendanceView hrData={hrData} onRefreshHr={refreshHrData} />
-          )}
+            {activeTab === 'ccm-studio' && (
+              <CmsStudioView
+                theme={theme}
+                sections={sections}
+                assets={assets}
+                onThemeUpdated={setTheme}
+                onSectionsUpdated={setSections}
+                onAssetsUpdated={setAssets}
+              />
+            )}
 
-          {activeTab === 'leaves' && (
-            <LeaveView hrData={hrData} onRefreshHr={refreshHrData} />
-          )}
+            {activeTab === 'dashboard' && (
+              <HrDashboardView
+                currentUser={currentUser}
+                hrData={hrData}
+                notifications={notifications}
+                onRefreshHr={refreshHrData}
+                onNavigateTab={handleTabClick}
+                onApprovePortalAccess={handleApprove}
+                onRejectPortalAccess={handleReject}
+              />
+            )}
 
-          {activeTab === 'payroll' && (
-            <PayrollView hrData={hrData} onRefreshHr={refreshHrData} />
-          )}
+            {activeTab === 'workforce' && (
+              <WorkforceView hrData={hrData} onRefreshHr={refreshHrData} />
+            )}
 
-          {activeTab === 'performance' && (
-            <PerformanceHiringView hrData={hrData} onRefreshHr={refreshHrData} />
-          )}
+            {activeTab === 'attendance' && (
+              <AttendanceView hrData={hrData} onRefreshHr={refreshHrData} />
+            )}
 
-          {activeTab === 'assets' && (
-            <AssetsHelpdeskView hrData={hrData} onRefreshHr={refreshHrData} />
-          )}
+            {activeTab === 'leaves' && (
+              <LeaveView hrData={hrData} onRefreshHr={refreshHrData} />
+            )}
 
-          {activeTab === 'meetings' && (
-            <MeetingsView hrData={hrData} onRefreshHr={refreshHrData} />
-          )}
+            {activeTab === 'payroll' && (
+              <PayrollView hrData={hrData} onRefreshHr={refreshHrData} />
+            )}
 
-          {activeTab === 'operations' && <OperationsCrmView />}
-        </div>
+            {activeTab === 'performance' && (
+              <PerformanceHiringView hrData={hrData} onRefreshHr={refreshHrData} />
+            )}
 
-        {/* Floating Theme Toggle (Bottom Right) */}
-        <button
-          onClick={toggleTheme}
-          className="adm-floating-theme-btn"
-          title={`Switch to ${activeTheme === 'dark' ? 'Light' : 'Dark'} Mode`}
-          aria-label={`Switch to ${activeTheme === 'dark' ? 'Light' : 'Dark'} Mode`}
+            {activeTab === 'assets' && (
+              <AssetsHelpdeskView hrData={hrData} onRefreshHr={refreshHrData} />
+            )}
+
+            {activeTab === 'meetings' && (
+              <MeetingsView hrData={hrData} onRefreshHr={refreshHrData} />
+            )}
+
+            {activeTab === 'operations' && <OperationsCrmView />}
+          </div>
+
+          {/* Floating Theme Toggle (Bottom Right) */}
+          <button
+            onClick={toggleTheme}
+            className="adm-floating-theme-btn"
+            title={`Switch to ${activeTheme === 'dark' ? 'Light' : 'Dark'} Mode`}
+            aria-label={`Switch to ${activeTheme === 'dark' ? 'Light' : 'Dark'} Mode`}
+          >
+            {activeTheme === 'dark' ? (
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <circle cx="12" cy="12" r="5"></circle>
+                <line x1="12" y1="1" x2="12" y2="3"></line>
+                <line x1="12" y1="21" x2="12" y2="23"></line>
+                <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
+                <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
+                <line x1="1" y1="12" x2="3" y2="12"></line>
+                <line x1="21" y1="12" x2="23" y2="12"></line>
+                <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
+                <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
+              </svg>
+            ) : (
+              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+              </svg>
+            )}
+          </button>
+        </main>
+      </div>
+
+      {/* Quick All-Modules App Launcher Popover */}
+      {appLauncherOpen && (
+        <div
+          className="adm-modal-backdrop"
+          style={{ zIndex: 120 }}
+          onClick={() => setAppLauncherOpen(false)}
         >
-          {activeTheme === 'dark' ? (
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <circle cx="12" cy="12" r="5"></circle>
-              <line x1="12" y1="1" x2="12" y2="3"></line>
-              <line x1="12" y1="21" x2="12" y2="23"></line>
-              <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
-              <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
-              <line x1="1" y1="12" x2="3" y2="12"></line>
-              <line x1="21" y1="12" x2="23" y2="12"></line>
-              <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
-              <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
-            </svg>
-          ) : (
-            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
-            </svg>
-          )}
-        </button>
-      </main>
+          <div
+            className="adm-modal-panel"
+            style={{ maxWidth: '680px', padding: '24px' }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '18px' }}>
+              <div>
+                <h2 style={{ margin: 0, fontSize: '18px', fontFamily: 'var(--adm-font-display)' }}>CineCraft Modules &amp; Website Studio</h2>
+                <span style={{ fontSize: '12px', color: 'var(--adm-text-muted)' }}>Jump cleanly to any HR tool or Website CMS section</span>
+              </div>
+              <button
+                type="button"
+                className="adm-drawer-close"
+                onClick={() => setAppLauncherOpen(false)}
+              >
+                ✕
+              </button>
+            </div>
+
+            <div style={{ marginBottom: '18px' }}>
+              <div className="adm-drawer-section-title" style={{ marginBottom: '10px', color: '#ff5121' }}>
+                Public Website CMS
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(145px, 1fr))', gap: '10px' }}>
+                {(['site-hero', 'site-services', 'site-work', 'site-about', 'site-studios', 'site-footer', 'site-social', 'ccm-studio'] as AdminTab[]).map((k) => (
+                  <button
+                    key={k}
+                    type="button"
+                    className={`adm-btn ${activeTab === k ? 'adm-btn-primary' : 'adm-btn-secondary'}`}
+                    style={{ justifyContent: 'flex-start', padding: '10px 12px', fontSize: '12.5px' }}
+                    onClick={() => {
+                      handleTabClick(k);
+                      setAppLauncherOpen(false);
+                    }}
+                  >
+                    <DockQuickIcon kind={k === 'ccm-studio' ? 'badge' : 'cms'} />
+                    <span>{TAB_CONFIG[k].label}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div>
+              <div className="adm-drawer-section-title" style={{ marginBottom: '10px', color: '#055dff' }}>
+                HROne Workforce &amp; Operations Suite
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(145px, 1fr))', gap: '10px' }}>
+                {(['dashboard', 'workforce', 'attendance', 'leaves', 'payroll', 'performance', 'assets', 'meetings', 'operations'] as AdminTab[]).map((k) => (
+                  <button
+                    key={k}
+                    type="button"
+                    className={`adm-btn ${activeTab === k ? 'adm-btn-primary' : 'adm-btn-secondary'}`}
+                    style={{ justifyContent: 'flex-start', padding: '10px 12px', fontSize: '12.5px' }}
+                    onClick={() => {
+                      handleTabClick(k);
+                      setAppLauncherOpen(false);
+                    }}
+                  >
+                    <DockQuickIcon kind={k === 'workforce' ? 'team' : k === 'payroll' ? 'reward' : 'post'} />
+                    <span>{TAB_CONFIG[k].label}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Slide-over Notification Drawer from Right */}
       {isDrawerOpen && (
@@ -1108,9 +1421,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBackToPublicSi
                 style={{
                   padding: '10px 14px',
                   borderRadius: '8px',
-                  background: passwordStatus.type === 'success' ? 'rgba(16, 185, 129, 0.15)' : 'rgba(239, 68, 68, 0.15)',
-                  border: `1px solid ${passwordStatus.type === 'success' ? 'rgba(16, 185, 129, 0.35)' : 'rgba(239, 68, 68, 0.35)'}`,
-                  color: passwordStatus.type === 'success' ? '#10b981' : '#f87171',
+                  background: passwordStatus.type === 'success' ? 'rgba(5, 93, 255, 0.14)' : 'rgba(225, 29, 72, 0.14)',
+                  border: `1px solid ${passwordStatus.type === 'success' ? 'rgba(5, 93, 255, 0.35)' : 'rgba(225, 29, 72, 0.35)'}`,
+                  color: passwordStatus.type === 'success' ? '#055dff' : '#e11d48',
                   fontSize: '13px',
                   marginBottom: '16px',
                   textAlign: 'left',

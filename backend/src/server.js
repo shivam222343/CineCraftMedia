@@ -9,8 +9,8 @@ import rateLimit from 'express-rate-limit';
 import path from 'path';
 import { fileURLToPath } from 'url';
 
-import { connectDB } from './config/db.js';
-import { initRedis } from './config/redis.js';
+import { connectDB, getIsMongoConnected, onMongoConnected } from './config/db.js';
+import { initRedis, getIsRedisConnected } from './config/redis.js';
 import { configurePassport } from './config/passport.js';
 import { initSocketServer } from './services/socketService.js';
 import { syncApprovedAdminsFromDb } from './services/notificationService.js';
@@ -35,9 +35,10 @@ const PORT = process.env.PORT || 5000;
 app.set('trust proxy', 1);
 
 // Connect to Database & Services
+onMongoConnected(() => syncApprovedAdminsFromDb());
 await connectDB();
-await syncApprovedAdminsFromDb();
 initRedis();
+await syncApprovedAdminsFromDb();
 configurePassport();
 
 // Security & Parsing Middleware
@@ -97,10 +98,15 @@ app.use('/uploads', express.static(path.resolve(__dirname, '../uploads')));
 
 // Health check endpoint
 app.get('/api/health', (req, res) => {
+  const dbConnected = getIsMongoConnected();
+  const redisConnected = getIsRedisConnected();
   res.json({
     status: 'online',
     timestamp: new Date().toISOString(),
     service: 'CineCraft Media API Engine',
+    databaseConnected: dbConnected,
+    redisConnected,
+    persistenceMode: dbConnected ? 'mongodb' : redisConnected ? 'redis_failover' : 'memory_failover',
   });
 });
 

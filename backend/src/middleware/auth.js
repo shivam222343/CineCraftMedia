@@ -2,7 +2,7 @@ import jwt from 'jsonwebtoken';
 import mongoose from 'mongoose';
 import { User } from '../models/User.js';
 import { getIsMongoConnected } from '../config/db.js';
-import { isEmailApprovedAsync } from '../services/notificationService.js';
+import { isEmailApprovedAsync, signPermanentAdminGrant } from '../services/notificationService.js';
 
 export const requireAuth = async (req, res, next) => {
   try {
@@ -56,9 +56,20 @@ export const requireAuth = async (req, res, next) => {
       });
     }
 
-    // Durable RBAC check: ALLOWED_ADMIN_EMAILS, DB approved admin User, DB AccessRequest, or disk store
+    // Durable RBAC check: ALLOWED_ADMIN_EMAILS, DB approved admin User, DB AccessRequest, Redis, disk store, or signed permanent grant
     const userEmail = (user.email || decodedEmail || '').toLowerCase().trim();
-    const isApproved = await isEmailApprovedAsync(userEmail);
+    const grantCandidates = [
+      req.cookies?.cinecraft_permanent_grant,
+      req.headers['x-admin-grant'],
+    ].filter(Boolean);
+
+    // If caller holds a valid, server-signed session token with admin/superadmin role and isn't explicitly deactivated, include self-verified proof across stateless restarts
+    if (decoded && (decoded.role === 'admin' || decoded.role === 'superadmin') && userEmail === decodedEmail) {
+      const synthesizedGrant = signPermanentAdminGrant(decodedEmail);
+      if (synthesizedGrant) grantCandidates.push(synthesizedGrant);
+    }
+
+    const isApproved = await isEmailApprovedAsync(userEmail, grantCandidates);
 
     if (!isApproved) {
       return res.status(403).json({

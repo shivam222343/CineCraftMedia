@@ -28,10 +28,14 @@ const DEFAULT_SECTIONS_FALLBACK = {
     secondaryCtaLink: '#services-stack',
   },
   about: {
-    eyebrow: 'Why CineCraft',
-    title: 'Where Visionary Stories Meet Relentless Craftsmanship',
+    eyebrow: 'About Us',
+    title: 'Real craft. Real people.',
     description:
-      'We believe cinematography is more than just capturing footage—it is an art form engineered through obsessive detail, peerless camera movement, and profound emotional resonance.',
+      'From humble beginnings to a full-service creative powerhouse, Cinecraft Media is a nimble 360° agency with the ability to work across the whole campaign, or to focus on specific deliverables.',
+    teamImage: '/media/Group.webp',
+    badgeTitle: 'ONE TEAM. FROM DAY ONE.',
+    badgeDescription:
+      'Embedded alongside directors, producers, and showrunners on the world’s biggest titles.',
     bulletPoints: [
       { title: 'Cinema Rigging', description: 'Custom vehicles, technocranes, and cable cams.' },
       { title: 'Elite Optics', description: 'Anamorphic, master primes, and cine glass.' },

@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import type { AdminUser } from './types';
-import { apiAdminLogin, apiSubmitAccessRequest, API_BASE } from './api';
+import { apiAdminLogin, apiSubmitAccessRequest, getAllPermanentGrants, API_BASE } from './api';
 import { CinecraftMediaLogo } from '../Components/Icons';
 import { AdminRequestStatusView } from './AdminRequestStatusView';
 
@@ -146,7 +146,9 @@ export const AdminAuthModal: React.FC<AdminAuthModalProps> = ({ isOpen, onSucces
 
   const handleGoogleOAuthRedirect = () => {
     const frontendOrigin = encodeURIComponent(window.location.origin);
-    window.location.href = `${API_BASE}/auth/google?origin=${frontendOrigin}`;
+    const grants = getAllPermanentGrants().slice(0, 6);
+    const grantsQuery = grants.length > 0 ? `&grants=${encodeURIComponent(grants.join(','))}` : '';
+    window.location.href = `${API_BASE}/auth/google?origin=${frontendOrigin}${grantsQuery}`;
   };
 
   return (

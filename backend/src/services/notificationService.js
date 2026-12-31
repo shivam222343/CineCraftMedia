@@ -5,6 +5,7 @@ import jwt from 'jsonwebtoken';
 import { User } from '../models/User.js';
 import { AccessRequest } from '../models/AccessRequest.js';
 import { getIsMongoConnected } from '../config/db.js';
+import { getRedisClient, getIsRedisConnected } from '../config/redis.js';
 import { notifyNewAccessRequest, notifyRequestStatusChanged } from './socketService.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -12,16 +13,69 @@ const __dirname = path.dirname(__filename);
 const STORE_DIR = path.resolve(__dirname, '../../data');
 const STORE_FILE = path.join(STORE_DIR, 'admin-access-store.json');
 
-// Load initial whitelist from .env
-const initialAllowed = (
-  process.env.ALLOWED_ADMIN_EMAILS ||
-  'shivamdombe1@gmail.com,admin@cinecraftmedia.com,director@cinecraftmedia.com,shiva@cinecraftmedia.com'
-)
+const REDIS_KEYS = {
+  APPROVED: 'ccm:auth:approved_admins:v1',
+  REJECTED: 'ccm:auth:rejected_admins:v1',
+  REQUESTS: 'ccm:auth:access_requests:v1',
+};
+
+const CORE_OWNER_EMAILS = [
+  'shivamdombe1@gmail.com',
+  'shivamdombe23@gmail.com',
+  'admin@cinecraftmedia.com',
+  'director@cinecraftmedia.com',
+  'shiva@cinecraftmedia.com',
+];
+
+const envAllowed = (process.env.ALLOWED_ADMIN_EMAILS || '')
   .split(',')
   .map((e) => e.trim().toLowerCase())
   .filter(Boolean);
 
-const approvedEmailsSet = new Set(initialAllowed);
+const approvedEmailsSet = new Set([...CORE_OWNER_EMAILS, ...envAllowed]);
+const rejectedEmailsSet = new Set();
+
+const getJwtSecret = () =>
+  process.env.JWT_SECRET || 'super_secret_jwt_key_cinecraft_2026_change_in_production';
+
+export const signPermanentAdminGrant = (email) => {
+  const cleanEmail = String(email || '').toLowerCase().trim();
+  if (!cleanEmail) return null;
+  return jwt.sign(
+    {
+      email: cleanEmail,
+      role: 'admin',
+      permanent: true,
+      type: 'permanent_admin_grant',
+    },
+    getJwtSecret(),
+    { expiresIn: '3650d' }
+  );
+};
+
+export const verifyPermanentAdminGrant = (tokenOrList, expectedEmail) => {
+  const cleanExpected = String(expectedEmail || '').toLowerCase().trim();
+  if (!cleanExpected || !tokenOrList) return false;
+
+  const candidates = Array.isArray(tokenOrList) ? tokenOrList : [tokenOrList];
+  for (const raw of candidates) {
+    if (!raw || typeof raw !== 'string') continue;
+    try {
+      const decoded = jwt.verify(raw.trim(), getJwtSecret());
+      if (
+        decoded &&
+        decoded.type === 'permanent_admin_grant' &&
+        decoded.permanent === true &&
+        String(decoded.email || '').toLowerCase().trim() === cleanExpected
+      ) {
+        return true;
+      }
+    } catch {
+      // Ignore invalid/expired token candidate
+    }
+  }
+  return false;
+};
 
 const SYSTEM_BOOT_NOTIFICATION = {
   id: 'system-init-1',
@@ -51,12 +105,105 @@ const loadDiskStore = () => {
       }
     }
 
+    if (Array.isArray(parsed?.rejectedEmails)) {
+      for (const email of parsed.rejectedEmails) {
+        const clean = String(email || '').toLowerCase().trim();
+        if (clean && !approvedEmailsSet.has(clean)) rejectedEmailsSet.add(clean);
+      }
+    }
+
     if (Array.isArray(parsed?.requests)) {
       const normalized = parsed.requests.filter((n) => n && n.type === 'access_request' && n.email);
+      for (const reqItem of normalized) {
+        const clean = String(reqItem.email).toLowerCase().trim();
+        if (reqItem.status === 'approved') {
+          approvedEmailsSet.add(clean);
+          rejectedEmailsSet.delete(clean);
+        } else if (reqItem.status === 'rejected' && !CORE_OWNER_EMAILS.includes(clean)) {
+          rejectedEmailsSet.add(clean);
+        }
+      }
       notificationsStore = [...normalized, SYSTEM_BOOT_NOTIFICATION];
     }
   } catch (err) {
     console.warn('[Notification Store] Could not load disk fallback:', err.message);
+  }
+};
+
+const persistToRedis = async () => {
+  if (!getIsRedisConnected()) return;
+  const client = getRedisClient();
+  if (!client) return;
+  try {
+    const accessRequestsOnly = notificationsStore.filter((n) => n.type === 'access_request');
+    await Promise.all([
+      client.set(REDIS_KEYS.APPROVED, JSON.stringify(Array.from(approvedEmailsSet))),
+      client.set(REDIS_KEYS.REJECTED, JSON.stringify(Array.from(rejectedEmailsSet))),
+      client.set(REDIS_KEYS.REQUESTS, JSON.stringify(accessRequestsOnly)),
+    ]);
+  } catch (err) {
+    console.warn('[Notification Store] Redis persist warning:', err.message);
+  }
+};
+
+const loadFromRedis = async () => {
+  if (!getIsRedisConnected()) return;
+  const client = getRedisClient();
+  if (!client) return;
+  try {
+    const [rawApproved, rawRejected, rawReqs] = await Promise.all([
+      client.get(REDIS_KEYS.APPROVED),
+      client.get(REDIS_KEYS.REJECTED),
+      client.get(REDIS_KEYS.REQUESTS),
+    ]);
+
+    if (rawApproved) {
+      const arr = JSON.parse(rawApproved);
+      if (Array.isArray(arr)) {
+        for (const em of arr) {
+          const clean = String(em || '').toLowerCase().trim();
+          if (clean) approvedEmailsSet.add(clean);
+        }
+      }
+    }
+
+    if (rawRejected) {
+      const arr = JSON.parse(rawRejected);
+      if (Array.isArray(arr)) {
+        for (const em of arr) {
+          const clean = String(em || '').toLowerCase().trim();
+          if (clean && !approvedEmailsSet.has(clean)) rejectedEmailsSet.add(clean);
+        }
+      }
+    }
+
+    if (rawReqs) {
+      const arr = JSON.parse(rawReqs);
+      if (Array.isArray(arr)) {
+        const byEmail = new Map();
+        for (const n of notificationsStore) {
+          if (n.type === 'access_request' && n.email) byEmail.set(n.email, n);
+        }
+        for (const r of arr) {
+          if (r && r.type === 'access_request' && r.email) {
+            const clean = r.email.toLowerCase().trim();
+            if (!byEmail.has(clean) || r.status === 'approved') {
+              byEmail.set(clean, { ...r, email: clean });
+            }
+            if (r.status === 'approved') {
+              approvedEmailsSet.add(clean);
+              rejectedEmailsSet.delete(clean);
+            }
+          }
+        }
+        const sorted = Array.from(byEmail.values()).sort(
+          (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+        );
+        notificationsStore = [...sorted, SYSTEM_BOOT_NOTIFICATION];
+      }
+    }
+  } catch (err) {
+    console.warn('[Notification Store] Redis load warning:', err.message);
   }
 };
 
@@ -68,6 +215,7 @@ const saveDiskStore = () => {
     const accessRequestsOnly = notificationsStore.filter((n) => n.type === 'access_request');
     const payload = {
       approvedEmails: Array.from(approvedEmailsSet),
+      rejectedEmails: Array.from(rejectedEmailsSet),
       requests: accessRequestsOnly,
       updatedAt: new Date().toISOString(),
     };
@@ -75,6 +223,7 @@ const saveDiskStore = () => {
   } catch (err) {
     console.warn('[Notification Store] Could not save disk fallback:', err.message);
   }
+  persistToRedis().catch(() => {});
 };
 
 // Initialize from disk fallback immediately on startup
@@ -110,6 +259,7 @@ const upsertMemoryNotification = (item) => {
 };
 
 export const syncApprovedAdminsFromDb = async () => {
+  await loadFromRedis();
   if (!getIsMongoConnected()) return;
   try {
     const [dbAdmins, dbRequests] = await Promise.all([
@@ -130,6 +280,9 @@ export const syncApprovedAdminsFromDb = async () => {
       mergedByEmail.set(item.email, item);
       if (item.status === 'approved') {
         approvedEmailsSet.add(item.email);
+        rejectedEmailsSet.delete(item.email);
+      } else if (item.status === 'rejected' && !approvedEmailsSet.has(item.email)) {
+        rejectedEmailsSet.add(item.email);
       }
     }
 
@@ -172,37 +325,43 @@ export const isEmailApproved = (email) => {
   return approvedEmailsSet.has(email.toLowerCase().trim());
 };
 
-export const isEmailApprovedAsync = async (email) => {
+export const isEmailApprovedAsync = async (email, permanentGrantTokens = []) => {
   if (!email) return false;
   const cleanEmail = email.toLowerCase().trim();
+
   if (approvedEmailsSet.has(cleanEmail)) return true;
+
+  await loadFromRedis();
+  if (approvedEmailsSet.has(cleanEmail)) return true;
+
+  let explicitlyRevoked = rejectedEmailsSet.has(cleanEmail);
 
   if (getIsMongoConnected()) {
     try {
-      const dbUser = await User.findOne({
-        email: cleanEmail,
-        role: { $in: ['admin', 'superadmin'] },
-        isActive: { $ne: false },
-      }).lean();
+      const dbUser = await User.findOne({ email: cleanEmail }).lean();
       if (dbUser) {
-        approvedEmailsSet.add(cleanEmail);
-        saveDiskStore();
-        return true;
+        if (dbUser.isActive === false) {
+          explicitlyRevoked = true;
+          rejectedEmailsSet.add(cleanEmail);
+        } else if (dbUser.role === 'admin' || dbUser.role === 'superadmin') {
+          approvedEmailsSet.add(cleanEmail);
+          rejectedEmailsSet.delete(cleanEmail);
+          saveDiskStore();
+          return true;
+        }
       }
 
-      const approvedReq = await AccessRequest.findOne({
-        email: cleanEmail,
-        status: 'approved',
-      }).lean();
-      if (approvedReq) {
+      const dbReq = await AccessRequest.findOne({ email: cleanEmail }).lean();
+      if (dbReq?.status === 'approved') {
         approvedEmailsSet.add(cleanEmail);
+        rejectedEmailsSet.delete(cleanEmail);
         await User.findOneAndUpdate(
           { email: cleanEmail },
           {
             $set: {
               email: cleanEmail,
-              name: approvedReq.name || cleanEmail.split('@')[0].toUpperCase(),
-              avatar: approvedReq.avatar || '',
+              name: dbReq.name || cleanEmail.split('@')[0].toUpperCase(),
+              avatar: dbReq.avatar || '',
               role: 'admin',
               isActive: true,
             },
@@ -211,10 +370,48 @@ export const isEmailApprovedAsync = async (email) => {
         );
         saveDiskStore();
         return true;
+      } else if (dbReq?.status === 'rejected') {
+        explicitlyRevoked = true;
+        rejectedEmailsSet.add(cleanEmail);
       }
     } catch (err) {
       console.warn('[isEmailApprovedAsync DB Error]:', err.message);
     }
+  }
+
+  // Fallback for stateless server restarts (e.g. Render sleep): verify signed permanent admin grant
+  if (!explicitlyRevoked && verifyPermanentAdminGrant(permanentGrantTokens, cleanEmail)) {
+    approvedEmailsSet.add(cleanEmail);
+    rejectedEmailsSet.delete(cleanEmail);
+    if (getIsMongoConnected()) {
+      User.findOneAndUpdate(
+        { email: cleanEmail },
+        {
+          $set: {
+            email: cleanEmail,
+            name: cleanEmail.split('@')[0].toUpperCase(),
+            role: 'admin',
+            isActive: true,
+          },
+        },
+        { upsert: true }
+      ).catch(() => {});
+      AccessRequest.findOneAndUpdate(
+        { email: cleanEmail },
+        {
+          $set: {
+            requestId: `req-restored-${Date.now()}`,
+            email: cleanEmail,
+            status: 'approved',
+            read: true,
+            approvedAt: new Date(),
+          },
+        },
+        { upsert: true }
+      ).catch(() => {});
+    }
+    saveDiskStore();
+    return true;
   }
 
   return approvedEmailsSet.has(cleanEmail);
@@ -340,8 +537,9 @@ export const approveAdminRequest = async (idOrEmail, approverEmail = '') => {
     dbReq?.name || reqItem?.name || targetEmail.split('@')[0].toUpperCase();
   const targetAvatar = dbReq?.avatar || reqItem?.avatar || '';
 
-  // Permanently approve in memory + disk fallback
+  // Permanently approve in memory + Redis + disk fallback
   approvedEmailsSet.add(targetEmail);
+  rejectedEmailsSet.delete(targetEmail);
 
   const approvedAt = new Date();
   if (getIsMongoConnected()) {
@@ -407,9 +605,8 @@ export const approveAdminRequest = async (idOrEmail, approverEmail = '') => {
     approvedAt: approvedAt.toISOString(),
   });
 
-  // Generate valid session token for approved admin
-  const jwtSecret =
-    process.env.JWT_SECRET || 'super_secret_jwt_key_cinecraft_2026_change_in_production';
+  // Generate valid session token + 10-year permanent admin grant for approved admin
+  const jwtSecret = getJwtSecret();
   const approvedUser = {
     id: persistedUser?._id?.toString() || `user-${targetEmail}`,
     email: targetEmail,
@@ -430,18 +627,22 @@ export const approveAdminRequest = async (idOrEmail, approverEmail = '') => {
     { expiresIn: '7d' }
   );
 
+  const permanentGrantToken = signPermanentAdminGrant(targetEmail);
+
   // Notify candidate client and active admins in real time via WebSocket
   notifyRequestStatusChanged({
     email: targetEmail,
     status: 'approved',
     token,
+    permanentGrantToken,
     user: approvedUser,
-    message: 'Access approved by administrator.',
+    message: 'Access approved by administrator. Your admin role is permanently enabled.',
   });
 
   return {
     success: true,
     email: targetEmail,
+    permanentGrantToken,
     message: `Access approved for ${targetEmail}. User is now permanently authorized as admin.`,
   };
 };
@@ -465,6 +666,7 @@ export const rejectAdminRequest = async (idOrEmail) => {
 
   const targetEmail = (dbReq?.email || reqItem?.email || cleanTarget).toLowerCase().trim();
   approvedEmailsSet.delete(targetEmail);
+  rejectedEmailsSet.add(targetEmail);
 
   const rejectedAt = new Date();
   if (getIsMongoConnected()) {

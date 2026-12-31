@@ -131,13 +131,14 @@ export const notifyNewAccessRequest = (request) => {
   }
 };
 
-export const notifyRequestStatusChanged = ({ email, status, token, user, message }) => {
+export const notifyRequestStatusChanged = ({ email, status, token, permanentGrantToken, user, message }) => {
   const cleanEmail = (email || '').toLowerCase().trim();
   const payload = JSON.stringify({
     type: 'request_status_update',
     email: cleanEmail,
     status, // 'approved' | 'rejected' | 'pending'
     token,
+    permanentGrantToken,
     user,
     message,
     timestamp: new Date().toISOString(),

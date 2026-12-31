@@ -506,7 +506,7 @@ export const DEFAULT_PUBLIC_SITE_CONTENT: PublicSiteContent = {
     ],
   },
   about: {
-    eyebrow: 'About our ethos',
+    eyebrow: 'About Us',
     title: 'Real craft. Real people.',
     description:
       'From humble beginnings to a full-service creative powerhouse, Cinecraft Media is a nimble 360° agency with the ability to work across the whole campaign, or to focus on specific deliverables.',
@@ -577,8 +577,9 @@ export const DEFAULT_PUBLIC_SITE_CONTENT: PublicSiteContent = {
     quickLinks: [
       { id: 'ql-1', label: 'Work & Portfolio', href: '#featured-projects' },
       { id: 'ql-2', label: 'Services', href: '#services-stack' },
-      { id: 'ql-3', label: 'Why Cinecraft', href: '#why-lxl' },
-      { id: 'ql-4', label: 'Get in Touch', href: '#footer' },
+      { id: 'ql-3', label: 'About Us', href: '/about' },
+      { id: 'ql-4', label: 'Why Cinecraft', href: '#why-lxl' },
+      { id: 'ql-5', label: 'Get in Touch', href: '#footer' },
     ],
     socialLinks: [
       { id: 'soc-1', platform: 'Instagram', url: 'https://instagram.com' },
@@ -605,8 +606,26 @@ export const mergePublicContent = (raw: any): PublicSiteContent => {
     if (q && (/cinecraft\s*studios|ccm\s*studios/i.test(q.label || '') || q.href === '#studios')) {
       return { ...q, label: 'Get in Touch', href: '#footer' };
     }
+    if (q && /^why cinecraft$/i.test((q.label || '').trim()) && q.href === '#why-lxl') {
+      return { ...q, label: 'About Us', href: '/about' };
+    }
     return q;
   });
+
+  const rawAbout = raw.about || {};
+  const normalizedAboutEyebrow =
+    !rawAbout.eyebrow || /^why cinecraft$/i.test(String(rawAbout.eyebrow).trim())
+      ? d.about.eyebrow
+      : rawAbout.eyebrow;
+  const normalizedAboutTitle =
+    !rawAbout.title || rawAbout.title === 'Where Visionary Stories Meet Relentless Craftsmanship'
+      ? d.about.title
+      : rawAbout.title;
+  const normalizedAboutDesc =
+    !rawAbout.description ||
+    String(rawAbout.description).startsWith('We believe cinematography is more than just capturing footage')
+      ? d.about.description
+      : rawAbout.description;
 
   const rawStudios = raw.studios || {};
   const normalizedStudiosCta =
@@ -665,9 +684,12 @@ export const mergePublicContent = (raw: any): PublicSiteContent => {
     },
     about: {
       ...d.about,
-      ...(raw.about || {}),
-      bulletPoints: Array.isArray(raw.about?.bulletPoints) ? raw.about.bulletPoints : d.about.bulletPoints,
-      values: Array.isArray(raw.about?.values) ? raw.about.values : d.about.values,
+      ...rawAbout,
+      eyebrow: normalizedAboutEyebrow,
+      title: normalizedAboutTitle,
+      description: normalizedAboutDesc,
+      bulletPoints: Array.isArray(rawAbout.bulletPoints) ? rawAbout.bulletPoints : d.about.bulletPoints,
+      values: Array.isArray(rawAbout.values) ? rawAbout.values : d.about.values,
     },
     studios: {
       ...d.studios,
