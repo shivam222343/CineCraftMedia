@@ -369,7 +369,7 @@ export const AdminAuthModal: React.FC<AdminAuthModalProps> = ({ isOpen, onSucces
                     textDecoration: 'underline',
                   }}
                 >
-                  Request Portal Access →
+                  Request Portal Access
                 </button>
               </div>
             </>
@@ -486,7 +486,7 @@ export const AdminAuthModal: React.FC<AdminAuthModalProps> = ({ isOpen, onSucces
                       cursor: 'pointer',
                     }}
                   >
-                    ← Already an Authorized Admin? Sign In
+                    Already an Authorized Admin? Sign In
                   </button>
                 </div>
               </form>

@@ -236,7 +236,6 @@ export const FeaturedProjects: React.FC<FeaturedProjectsProps> = ({ onSelectEven
                       }}
                     >
                       <span>View Event &amp; Gallery</span>
-                      <span>&rarr;</span>
                     </div>
                   </div>
                 </div>

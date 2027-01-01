@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { CinecraftMediaLogo, ArrowRightIcon } from './Icons';
-import { usePublicContent } from '../context/PublicContentContext';
+import { usePublicContent, useIsMobileViewport } from '../context/PublicContentContext';
 import { getAssetDisplayUrl } from '../admin/api';
 
 interface EventDetailPageProps {
@@ -36,6 +36,7 @@ export const EventDetailPage: React.FC<EventDetailPageProps> = ({
   onSelectEvent,
 }) => {
   const { content } = usePublicContent();
+  const isMobileViewport = useIsMobileViewport();
   const projects = content.work.projects || [];
   const project = projects.find((p) => p.id === eventId) || null;
 
@@ -192,7 +193,6 @@ export const EventDetailPage: React.FC<EventDetailPageProps> = ({
               transition: 'border-color 0.2s ease',
             }}
           >
-            <span>&larr;</span>
             <span>All Events</span>
           </button>
         </div>
@@ -608,7 +608,8 @@ export const EventDetailPage: React.FC<EventDetailPageProps> = ({
                   }}
                 >
                   {videos.map((vid, idx) => {
-                    const resolved = resolveVideoEmbed(vid.url);
+                    const useMobileVid = isMobileViewport && Boolean(vid.mobileUrl?.trim());
+                    const resolved = resolveVideoEmbed(useMobileVid ? vid.mobileUrl! : vid.url);
                     return (
                       <div
                         key={vid.id || idx}
@@ -620,15 +621,29 @@ export const EventDetailPage: React.FC<EventDetailPageProps> = ({
                           boxShadow: '0 18px 45px rgba(0, 0, 0, 0.3)',
                         }}
                       >
-                        <div style={{ position: 'relative', width: '100%', aspectRatio: '16 / 9', backgroundColor: '#000' }}>
+                        <div
+                          style={{
+                            position: 'relative',
+                            width: '100%',
+                            aspectRatio: useMobileVid ? '9 / 16' : '16 / 9',
+                            maxHeight: useMobileVid ? '72vh' : undefined,
+                            backgroundColor: '#000',
+                          }}
+                        >
                           {resolved.kind === 'video' ? (
                             <video
+                              key={resolved.src}
                               src={resolved.src}
                               poster={vid.poster ? getAssetDisplayUrl(vid.poster) : getAssetDisplayUrl(project.image)}
                               controls
                               playsInline
                               preload="metadata"
-                              style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+                              style={{
+                                width: '100%',
+                                height: '100%',
+                                objectFit: isMobileViewport && !useMobileVid ? 'contain' : 'cover',
+                                display: 'block',
+                              }}
                             />
                           ) : (
                             <iframe

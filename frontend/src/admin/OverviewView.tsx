@@ -143,7 +143,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({ analytics, onNavigat
               onClick={() => onNavigateTab('leads')}
               style={{ background: 'none', border: 'none', color: '#ff5121', fontSize: '12px', cursor: 'pointer', fontWeight: 600 }}
             >
-              Open CRM →
+              Open CRM
             </button>
           </div>
           <div style={{ padding: '24px', display: 'flex', flexDirection: 'column', gap: '14px' }}>

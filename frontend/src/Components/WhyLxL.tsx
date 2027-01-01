@@ -174,7 +174,6 @@ export const WhyLxL: React.FC<WhyLxLProps> = ({ onOpenAboutPage }) => {
                 onMouseLeave={(e) => (e.currentTarget.style.transform = 'translateY(0)')}
               >
                 <span>Explore Full About Us Page</span>
-                <span style={{ fontSize: '15px' }}>→</span>
               </button>
             </div>
           )}

@@ -170,7 +170,7 @@ export const LeadsCrmView: React.FC<LeadsCrmViewProps> = ({ leads, onLeadsUpdate
                         style={{ padding: '6px 12px', fontSize: '12px' }}
                         onClick={() => setSelectedLead(lead)}
                       >
-                        Client Dossier →
+                        Client Dossier
                       </button>
                     </td>
                   </tr>

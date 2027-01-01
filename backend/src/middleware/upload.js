@@ -35,9 +35,15 @@ const fileFilter = (req, file, cb) => {
     'video/webm',
     'video/quicktime',
     'video/x-m4v',
+    'video/ogg',
+    'application/octet-stream',
   ];
 
-  if (allowedMimes.includes(file.mimetype)) {
+  const allowedExts = /\.(jpe?g|png|webp|svg|gif|pdf|mp4|webm|mov|m4v|ogv)$/i;
+
+  if (allowedMimes.includes(file.mimetype) && allowedExts.test(file.originalname || '')) {
+    cb(null, true);
+  } else if (allowedMimes.filter((m) => m !== 'application/octet-stream').includes(file.mimetype)) {
     cb(null, true);
   } else {
     cb(new Error(`Unsupported file type: ${file.mimetype}`), false);
@@ -48,6 +54,6 @@ export const upload = multer({
   storage,
   fileFilter,
   limits: {
-    fileSize: 50 * 1024 * 1024, // 50 MB max limit for photos & videos
+    fileSize: 100 * 1024 * 1024, // 100 MB max limit for desktop & mobile videos/photos
   },
 });

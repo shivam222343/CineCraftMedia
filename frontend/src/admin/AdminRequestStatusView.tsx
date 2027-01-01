@@ -423,7 +423,7 @@ export const AdminRequestStatusView: React.FC<AdminRequestStatusViewProps> = ({
             style={{ width: '100%', padding: '10px', fontSize: '13px' }}
             onClick={onBackToPublicSite}
           >
-            ← Return to Public Website
+            Return to Public Website
           </button>
         </div>
       </div>

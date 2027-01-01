@@ -392,7 +392,7 @@ export const WorkforceView: React.FC<WorkforceViewProps> = ({ hrData, onRefreshH
                     }}
                   >
                     <span>CTC: {formatInr(emp.salaryStructure.annualCtc)}</span>
-                    <span style={{ color: 'var(--adm-primary)', fontWeight: 600 }}>Open 360° →</span>
+                    <span style={{ color: 'var(--adm-primary)', fontWeight: 600 }}>Open 360°</span>
                   </div>
                 </div>
               ))}

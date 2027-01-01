@@ -1,9 +1,20 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { usePublicContent } from '../context/PublicContentContext';
+import { usePublicContent, useIsMobileViewport } from '../context/PublicContentContext';
 import { getAssetDisplayUrl } from '../admin/api';
 
 export const VideoScrollSection: React.FC = () => {
   const { content } = usePublicContent();
+  const isMobileViewport = useIsMobileViewport();
+  const hasMobileShowreel = Boolean(content.showreel.mobileVideoUrl?.trim());
+  const activeVideoUrl =
+    isMobileViewport && hasMobileShowreel
+      ? content.showreel.mobileVideoUrl
+      : content.showreel.videoUrl;
+  const activePosterUrl =
+    isMobileViewport && content.showreel.mobilePosterUrl?.trim()
+      ? content.showreel.mobilePosterUrl
+      : content.showreel.posterUrl;
+
   const containerRef = useRef<HTMLDivElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const [scrollProgress, setScrollProgress] = useState(0);
@@ -141,17 +152,18 @@ export const VideoScrollSection: React.FC = () => {
     };
   }, [isManualMuted]);
 
-  // Ensure autoplay loop starts smoothly muted initially
+  // Ensure autoplay loop starts cleanly muted initially and reloads on mobile/desktop source swap
   useEffect(() => {
     const video = videoRef.current;
     if (video) {
       video.muted = true;
+      video.load();
       const playPromise = video.play();
       if (playPromise !== undefined) {
         playPromise.catch(() => {});
       }
     }
-  }, []);
+  }, [activeVideoUrl]);
 
   const toggleSound = () => {
     const nextManualMuted = !isManualMuted;
@@ -325,11 +337,12 @@ export const VideoScrollSection: React.FC = () => {
           }}
           className="video-scalable-container"
         >
-          {/* Showreel Video */}
+          {/* Showreel Video (Desktop 16:9 / Mobile 9:16 Responsive Source) */}
           <video
+            key={activeVideoUrl}
             ref={videoRef}
-            src={getAssetDisplayUrl(content.showreel.videoUrl)}
-            poster={getAssetDisplayUrl(content.showreel.posterUrl)}
+            src={getAssetDisplayUrl(activeVideoUrl)}
+            poster={getAssetDisplayUrl(activePosterUrl)}
             autoPlay
             loop
             muted
@@ -339,7 +352,8 @@ export const VideoScrollSection: React.FC = () => {
               inset: 0,
               width: '100%',
               height: '100%',
-              objectFit: 'cover',
+              objectFit: isMobileViewport && !hasMobileShowreel ? 'contain' : 'cover',
+              backgroundColor: 'var(--swatch--dark)',
               display: 'block',
             }}
           />

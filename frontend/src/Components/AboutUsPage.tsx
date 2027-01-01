@@ -67,7 +67,6 @@ export const AboutUsPage: React.FC<AboutUsPageProps> = ({
               e.currentTarget.style.transform = 'translateX(0)';
             }}
           >
-            <span>←</span>
             <span>Back to Home</span>
           </button>
 

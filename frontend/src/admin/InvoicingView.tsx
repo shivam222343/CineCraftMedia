@@ -265,7 +265,7 @@ export const InvoicingView: React.FC<InvoicingViewProps> = ({
                         style={{ padding: '6px 12px', fontSize: '12px' }}
                         onClick={() => setPreviewInvoice(inv)}
                       >
-                        Preview & PDF →
+                        Preview & PDF
                       </button>
                     </td>
                   </tr>

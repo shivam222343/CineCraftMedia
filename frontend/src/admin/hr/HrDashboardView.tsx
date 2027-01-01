@@ -395,23 +395,21 @@ export const HrDashboardView: React.FC<HrDashboardViewProps> = ({
           </button>
         </div>
 
-        {/* Compact Metric Chips */}
-        <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+        {/* Compact Metric Chips inside Solid Elevated Floating Card */}
+        <div className="hr-floating-chips-dock">
           <button
             type="button"
-            className="hr-kpi-pill blue"
-            style={{ cursor: 'pointer', padding: '6px 12px' }}
+            className="hr-dock-chip-btn blue"
             onClick={() => onNavigateTab('workforce')}
           >
             {activeEmployees.length} Crew Members
           </button>
           <button
             type="button"
-            className="hr-kpi-pill amber"
-            style={{ cursor: 'pointer', padding: '6px 12px' }}
+            className="hr-dock-chip-btn amber"
             onClick={() => onNavigateTab('payroll')}
           >
-            Payroll &amp; Payslips &rarr;
+            Payroll &amp; Payslips
           </button>
         </div>
       </div>
@@ -1099,7 +1097,7 @@ export const HrDashboardView: React.FC<HrDashboardViewProps> = ({
               <div className="hr-col-heading-row" style={{ marginBottom: '8px' }}>
                 <h2 className="hr-col-title">Leave balance</h2>
                 <button type="button" className="hr-link-action" onClick={() => onNavigateTab('leaves')}>
-                  Apply leave &rarr;
+                  Apply leave
                 </button>
               </div>
 

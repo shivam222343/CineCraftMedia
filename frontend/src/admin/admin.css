@@ -643,7 +643,7 @@
   overflow: hidden;
   background: linear-gradient(120deg, #320b14 0%, #670b22 48%, #9c2712 100%);
   color: #ffffff;
-  padding: 26px 32px 52px;
+  padding: 26px 32px 54px;
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
@@ -657,7 +657,7 @@
 }
 
 .hr-hero-banner.compact {
-  padding: 22px 32px 46px;
+  padding: 22px 32px 50px;
 }
 
 .hr-hero-left {
@@ -779,7 +779,7 @@
 /* Floating Quick-Action Dock Overlapping Bottom of Hero Banner */
 .hr-floating-dock-wrap {
   padding: 0 32px;
-  margin-top: -26px;
+  margin-top: -28px;
   margin-bottom: 22px;
   position: relative;
   z-index: 10;
@@ -793,17 +793,60 @@
 .hr-floating-dock {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 6px;
   padding: 6px 10px;
   border-radius: 12px;
   background: var(--adm-surface);
   border: 1px solid var(--adm-border);
-  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.1);
+  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.12);
   flex-wrap: wrap;
 }
 
-[data-theme="dark"] .hr-floating-dock {
-  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.48);
+.hr-floating-chips-dock {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 12px;
+  background: var(--adm-surface);
+  border: 1px solid var(--adm-border);
+  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.12);
+  flex-wrap: wrap;
+}
+
+[data-theme="dark"] .hr-floating-dock,
+[data-theme="dark"] .hr-floating-chips-dock {
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.52);
+}
+
+.hr-dock-chip-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 13px;
+  border-radius: 8px;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  border: 1px solid transparent;
+  transition: transform 0.18s ease, filter 0.18s ease, box-shadow 0.18s ease;
+}
+
+.hr-dock-chip-btn:hover {
+  transform: translateY(-1px);
+  filter: brightness(1.06);
+}
+
+.hr-dock-chip-btn.blue {
+  background: rgba(5, 93, 255, 0.12);
+  border-color: rgba(5, 93, 255, 0.28);
+  color: var(--adm-accent-blue);
+}
+
+.hr-dock-chip-btn.amber {
+  background: rgba(255, 81, 33, 0.12);
+  border-color: rgba(255, 81, 33, 0.28);
+  color: var(--adm-primary);
 }
 
 .hr-dock-btn {

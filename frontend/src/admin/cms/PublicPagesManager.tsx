@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useId } from 'react';
 import {
   usePublicContent,
   type PublicSiteContent,
@@ -80,31 +80,75 @@ const MediaPickerInput: React.FC<{
   section: string;
   itemKey: string;
   accept?: string;
+  aspectRatio?: '16:9' | '9:16';
+  placeholder?: string;
+  helperText?: string;
   onChange: (newUrl: string) => void;
-}> = ({ label, value, section, itemKey, accept = 'image/*', onChange }) => {
+}> = ({
+  label,
+  value,
+  section,
+  itemKey,
+  accept = 'image/*',
+  aspectRatio = '16:9',
+  placeholder = '/media/... or https://...',
+  helperText,
+  onChange,
+}) => {
   const [uploading, setUploading] = useState(false);
-  const inputId = `media-up-${section}-${itemKey}-${Math.random().toString(36).slice(2, 7)}`;
-  const isVideo = accept.includes('video') || value.endsWith('.webm') || value.endsWith('.mp4');
+  const [uploadNotice, setUploadNotice] = useState<string | null>(null);
+  const reactId = useId();
+  const inputId = `media-up-${section}-${itemKey}-${reactId.replace(/:/g, '')}`;
+  const isVideo =
+    accept.includes('video') || /\.(webm|mp4|mov|m4v|ogv)(\?.*)?$/i.test(value || '');
+  const isExternalEmbed = /youtube\.com|youtu\.be|vimeo\.com/i.test(value || '');
 
   const handleFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
     setUploading(true);
+    setUploadNotice(null);
     try {
-      const res = await apiUploadAssetFile(file, section, itemKey, file.name, '16:9');
+      const res = await apiUploadAssetFile(file, section, itemKey, file.name, aspectRatio);
       if (res.asset?.url) {
         onChange(res.asset.url);
       }
+      if (res.isLive === false && res.message) {
+        setUploadNotice(res.message);
+      }
     } finally {
       setUploading(false);
+      e.target.value = '';
     }
   };
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-      <label className="adm-form-label" style={{ marginBottom: 0 }}>
-        {label}
-      </label>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
+        <label className="adm-form-label" style={{ marginBottom: 0 }}>
+          {label}
+        </label>
+        {value && (
+          <button
+            type="button"
+            onClick={() => {
+              onChange('');
+              setUploadNotice(null);
+            }}
+            style={{
+              background: 'none',
+              border: 'none',
+              color: 'var(--adm-text-subtle)',
+              fontSize: '11px',
+              cursor: 'pointer',
+              padding: 0,
+            }}
+            title="Clear current media path"
+          >
+            Clear
+          </button>
+        )}
+      </div>
       <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
         {value && !isVideo && (
           <img
@@ -128,8 +172,11 @@ const MediaPickerInput: React.FC<{
           type="text"
           className="adm-input"
           value={value}
-          onChange={(e) => onChange(e.target.value)}
-          placeholder="/media/... or https://..."
+          onChange={(e) => {
+            setUploadNotice(null);
+            onChange(e.target.value);
+          }}
+          placeholder={placeholder}
         />
         <input id={inputId} type="file" accept={accept} onChange={handleFile} style={{ display: 'none' }} />
         <button
@@ -139,9 +186,53 @@ const MediaPickerInput: React.FC<{
           onClick={() => document.getElementById(inputId)?.click()}
           disabled={uploading}
         >
-          {uploading ? 'Uploading...' : '📁 Upload'}
+          {uploading ? 'Uploading...' : 'Upload'}
         </button>
       </div>
+      {value && isVideo && !isExternalEmbed && (
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: '12px',
+            padding: '8px 10px',
+            borderRadius: '10px',
+            border: '1px solid var(--adm-border)',
+            background: 'var(--adm-surface-light)',
+          }}
+        >
+          <video
+            key={value}
+            src={getAssetDisplayUrl(value)}
+            muted
+            loop
+            autoPlay
+            playsInline
+            style={{
+              width: aspectRatio === '9:16' ? '54px' : '96px',
+              height: aspectRatio === '9:16' ? '96px' : '54px',
+              objectFit: 'cover',
+              borderRadius: '6px',
+              background: '#000',
+              flexShrink: 0,
+            }}
+          />
+          <div style={{ fontSize: '11.5px', color: 'var(--adm-text-muted)', wordBreak: 'break-all' }}>
+            <strong style={{ color: 'var(--adm-text)', display: 'block', marginBottom: '2px' }}>
+              {aspectRatio === '9:16' ? 'Mobile Portrait Preview (9:16)' : 'Desktop Landscape Preview (16:9)'}
+            </strong>
+            {value.startsWith('blob:')
+              ? 'Local browser preview (temporary)'
+              : value}
+          </div>
+        </div>
+      )}
+      {helperText && (
+        <div style={{ fontSize: '11px', color: 'var(--adm-text-subtle)', lineHeight: 1.4 }}>{helperText}</div>
+      )}
+      {uploadNotice && (
+        <div style={{ fontSize: '11px', color: '#f59e0b', lineHeight: 1.4 }}>{uploadNotice}</div>
+      )}
     </div>
   );
 };
@@ -401,22 +492,81 @@ export const PublicPagesManager: React.FC<PublicPagesManagerProps> = ({ sectionK
               <h3>Showreel Video &amp; Statement Copy</h3>
             </div>
             <div style={{ padding: '24px', display: 'flex', flexDirection: 'column', gap: '16px' }}>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>
-                <MediaPickerInput
-                  label="Showreel Video Source (.webm / .mp4)"
-                  value={draft.showreel.videoUrl}
-                  section="showreel"
-                  itemKey="showreel_video"
-                  accept="video/*"
-                  onChange={(url) => setDraft({ ...draft, showreel: { ...draft.showreel, videoUrl: url } })}
-                />
-                <MediaPickerInput
-                  label="Showreel Fallback Poster Image"
-                  value={draft.showreel.posterUrl}
-                  section="showreel"
-                  itemKey="showreel_poster"
-                  onChange={(url) => setDraft({ ...draft, showreel: { ...draft.showreel, posterUrl: url } })}
-                />
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: '16px' }}>
+                <div
+                  style={{
+                    padding: '16px',
+                    borderRadius: '12px',
+                    border: '1px solid var(--adm-border)',
+                    background: 'var(--adm-surface-light)',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '14px',
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                    <strong style={{ fontSize: '13.5px', color: 'var(--adm-text)' }}>
+                      Desktop Showreel (16:9 Landscape)
+                    </strong>
+                    <span className="hr-kpi-pill blue">Desktop</span>
+                  </div>
+                  <MediaPickerInput
+                    label="Desktop Video Source (.webm / .mp4 / .mov)"
+                    value={draft.showreel.videoUrl}
+                    section="showreel"
+                    itemKey="showreel_video"
+                    accept="video/mp4,video/webm,video/quicktime,video/*"
+                    aspectRatio="16:9"
+                    onChange={(url) => setDraft({ ...draft, showreel: { ...draft.showreel, videoUrl: url } })}
+                  />
+                  <MediaPickerInput
+                    label="Desktop Poster Image"
+                    value={draft.showreel.posterUrl}
+                    section="showreel"
+                    itemKey="showreel_poster"
+                    aspectRatio="16:9"
+                    onChange={(url) => setDraft({ ...draft, showreel: { ...draft.showreel, posterUrl: url } })}
+                  />
+                </div>
+
+                <div
+                  style={{
+                    padding: '16px',
+                    borderRadius: '12px',
+                    border: '1px solid rgba(255, 81, 33, 0.3)',
+                    background: 'var(--adm-surface-light)',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '14px',
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                    <strong style={{ fontSize: '13.5px', color: 'var(--adm-text)' }}>
+                      Mobile Phone Showreel (9:16 Portrait)
+                    </strong>
+                    <span className="hr-kpi-pill amber">Mobile</span>
+                  </div>
+                  <MediaPickerInput
+                    label="Mobile Portrait Video (.mp4 / .webm / .mov)"
+                    value={draft.showreel.mobileVideoUrl || ''}
+                    section="showreel"
+                    itemKey="showreel_mobile_video"
+                    accept="video/mp4,video/webm,video/quicktime,video/*"
+                    aspectRatio="9:16"
+                    placeholder="Upload vertical video or paste URL..."
+                    helperText="Plays automatically on mobile phones & portrait viewports. Leave empty to show full uncropped desktop video on mobile."
+                    onChange={(url) => setDraft({ ...draft, showreel: { ...draft.showreel, mobileVideoUrl: url } })}
+                  />
+                  <MediaPickerInput
+                    label="Mobile Poster Image (Optional)"
+                    value={draft.showreel.mobilePosterUrl || ''}
+                    section="showreel"
+                    itemKey="showreel_mobile_poster"
+                    aspectRatio="9:16"
+                    placeholder="Optional vertical thumbnail image..."
+                    onChange={(url) => setDraft({ ...draft, showreel: { ...draft.showreel, mobilePosterUrl: url } })}
+                  />
+                </div>
               </div>
 
               <div style={{ display: 'grid', gridTemplateColumns: '1.5fr 0.7fr', gap: '12px' }}>
@@ -1134,50 +1284,81 @@ export const PublicPagesManager: React.FC<PublicPagesManagerProps> = ({ sectionK
                           </div>
                           <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
                             {(proj.galleryVideos || []).map((vid, vidIdx) => (
-                              <div key={vid.id || vidIdx} style={{ display: 'grid', gridTemplateColumns: '0.9fr 1.4fr auto', gap: '8px', alignItems: 'end' }}>
-                                <div>
-                                  <label className="adm-form-label">Video Title</label>
-                                  <input
-                                    className="adm-input"
-                                    value={vid.title}
-                                    onChange={(e) => {
+                              <div
+                                key={vid.id || vidIdx}
+                                style={{
+                                  padding: '12px',
+                                  borderRadius: '10px',
+                                  border: '1px solid var(--adm-border)',
+                                  display: 'flex',
+                                  flexDirection: 'column',
+                                  gap: '10px',
+                                }}
+                              >
+                                <div style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: '8px', alignItems: 'end' }}>
+                                  <div>
+                                    <label className="adm-form-label">Video #{vidIdx + 1} Title</label>
+                                    <input
+                                      className="adm-input"
+                                      value={vid.title}
+                                      onChange={(e) => {
+                                        const next = [...draft.work.projects];
+                                        const vids = [...(next[idx].galleryVideos || [])];
+                                        vids[vidIdx] = { ...vids[vidIdx], title: e.target.value };
+                                        next[idx] = { ...next[idx], galleryVideos: vids };
+                                        setDraft({ ...draft, work: { ...draft.work, projects: next } });
+                                      }}
+                                    />
+                                  </div>
+                                  <button
+                                    type="button"
+                                    className="adm-btn adm-btn-outline-danger"
+                                    style={{ padding: '8px 10px' }}
+                                    onClick={() => {
+                                      const next = [...draft.work.projects];
+                                      next[idx] = {
+                                        ...next[idx],
+                                        galleryVideos: (next[idx].galleryVideos || []).filter((_, j) => j !== vidIdx),
+                                      };
+                                      setDraft({ ...draft, work: { ...draft.work, projects: next } });
+                                    }}
+                                  >
+                                    ✕
+                                  </button>
+                                </div>
+                                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '12px' }}>
+                                  <MediaPickerInput
+                                    label="Desktop Video (16:9 Landscape)"
+                                    value={vid.url}
+                                    section="work"
+                                    itemKey={`${proj.id}-vid-${vidIdx}`}
+                                    accept="video/mp4,video/webm,video/quicktime,video/*"
+                                    aspectRatio="16:9"
+                                    onChange={(url) => {
                                       const next = [...draft.work.projects];
                                       const vids = [...(next[idx].galleryVideos || [])];
-                                      vids[vidIdx] = { ...vids[vidIdx], title: e.target.value };
+                                      vids[vidIdx] = { ...vids[vidIdx], url };
+                                      next[idx] = { ...next[idx], galleryVideos: vids };
+                                      setDraft({ ...draft, work: { ...draft.work, projects: next } });
+                                    }}
+                                  />
+                                  <MediaPickerInput
+                                    label="Mobile Phone Video (9:16 Portrait Optional)"
+                                    value={vid.mobileUrl || ''}
+                                    section="work"
+                                    itemKey={`${proj.id}-vid-mobile-${vidIdx}`}
+                                    accept="video/mp4,video/webm,video/quicktime,video/*"
+                                    aspectRatio="9:16"
+                                    placeholder="Optional mobile vertical video..."
+                                    onChange={(url) => {
+                                      const next = [...draft.work.projects];
+                                      const vids = [...(next[idx].galleryVideos || [])];
+                                      vids[vidIdx] = { ...vids[vidIdx], mobileUrl: url };
                                       next[idx] = { ...next[idx], galleryVideos: vids };
                                       setDraft({ ...draft, work: { ...draft.work, projects: next } });
                                     }}
                                   />
                                 </div>
-                                <MediaPickerInput
-                                  label={`Video #${vidIdx + 1} (Upload MP4/WebM or YouTube/Vimeo URL)`}
-                                  value={vid.url}
-                                  section="work"
-                                  itemKey={`${proj.id}-vid-${vidIdx}`}
-                                  accept="video/mp4,video/webm,video/*"
-                                  onChange={(url) => {
-                                    const next = [...draft.work.projects];
-                                    const vids = [...(next[idx].galleryVideos || [])];
-                                    vids[vidIdx] = { ...vids[vidIdx], url };
-                                    next[idx] = { ...next[idx], galleryVideos: vids };
-                                    setDraft({ ...draft, work: { ...draft.work, projects: next } });
-                                  }}
-                                />
-                                <button
-                                  type="button"
-                                  className="adm-btn adm-btn-outline-danger"
-                                  style={{ padding: '8px 10px' }}
-                                  onClick={() => {
-                                    const next = [...draft.work.projects];
-                                    next[idx] = {
-                                      ...next[idx],
-                                      galleryVideos: (next[idx].galleryVideos || []).filter((_, j) => j !== vidIdx),
-                                    };
-                                    setDraft({ ...draft, work: { ...draft.work, projects: next } });
-                                  }}
-                                >
-                                  ✕
-                                </button>
                               </div>
                             ))}
                           </div>

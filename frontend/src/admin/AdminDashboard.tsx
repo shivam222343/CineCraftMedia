@@ -1009,7 +1009,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBackToPublicSi
                         className="hr-hero-cta-btn"
                         onClick={() => handleTabClick('dashboard')}
                       >
-                        &larr; HR Home
+                        HR Home
                       </button>
                       <button
                         type="button"

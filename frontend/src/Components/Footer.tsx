@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { CinecraftMediaLogo, ArrowRightIcon, SocialPlatformIcon } from './Icons';
-import { usePublicContent } from '../context/PublicContentContext';
+import { usePublicContent, useIsMobileViewport } from '../context/PublicContentContext';
 import { getAssetDisplayUrl } from '../admin/api';
 
 const normalizeSocialHref = (rawUrl: string): string => {
@@ -16,7 +16,16 @@ interface FooterProps {
 
 export const Footer: React.FC<FooterProps> = ({ onNavigateSection }) => {
   const { content } = usePublicContent();
+  const isMobileViewport = useIsMobileViewport();
   const f = content.footer;
+  const activeShowreelUrl =
+    isMobileViewport && content.showreel.mobileVideoUrl?.trim()
+      ? content.showreel.mobileVideoUrl
+      : content.showreel.videoUrl || '/videos/intro.webm';
+  const activeShowreelPoster =
+    isMobileViewport && content.showreel.mobilePosterUrl?.trim()
+      ? content.showreel.mobilePosterUrl
+      : f.calloutThumbnail || content.showreel.posterUrl;
   const [email, setEmail] = useState('');
   const [submitted, setSubmitted] = useState(false);
   const [showVideoModal, setShowVideoModal] = useState(false);
@@ -243,7 +252,6 @@ export const Footer: React.FC<FooterProps> = ({ onNavigateSection }) => {
             }}
           >
             <span>{f.calloutBtnText}</span>
-            <span style={{ fontSize: '15px' }}>→</span>
           </a>
         </div>
 
@@ -480,8 +488,9 @@ export const Footer: React.FC<FooterProps> = ({ onNavigateSection }) => {
               &times;
             </button>
             <video
-              src={getAssetDisplayUrl(content.showreel.videoUrl || '/videos/intro.webm')}
-              poster={getAssetDisplayUrl(f.calloutThumbnail || content.showreel.posterUrl)}
+              key={activeShowreelUrl}
+              src={getAssetDisplayUrl(activeShowreelUrl)}
+              poster={getAssetDisplayUrl(activeShowreelPoster)}
               controls
               autoPlay
               playsInline

@@ -23,6 +23,7 @@ export interface EventVideoItem {
   id: string;
   title: string;
   url: string;
+  mobileUrl?: string;
   poster?: string;
 }
 
@@ -80,6 +81,8 @@ export interface PublicSiteContent {
   showreel: {
     videoUrl: string;
     posterUrl: string;
+    mobileVideoUrl: string;
+    mobilePosterUrl: string;
     statementStart: string;
     highlightWord1: string;
     statementMiddle: string;
@@ -168,6 +171,8 @@ export const DEFAULT_PUBLIC_SITE_CONTENT: PublicSiteContent = {
     videoUrl: '/videos/intro.webm',
     posterUrl:
       'https://cdn.prod.website-files.com/69e88d0efafb70caf79fbd65/6a20614be7191d93e8cfd0cf_Screenshot%202026-06-03%20at%2017.40.47.avif',
+    mobileVideoUrl: '',
+    mobilePosterUrl: '',
     statementStart: 'CINECRAFT MEDIA PRODUCES 360° CREATIVE CAMPAIGNS FOR SOME OF THE ',
     highlightWord1: 'biggest',
     statementMiddle:
@@ -809,6 +814,27 @@ export const PublicContentProvider: React.FC<{ children: React.ReactNode }> = ({
       {children}
     </PublicContentContext.Provider>
   );
+};
+
+export const useIsMobileViewport = (): boolean => {
+  const getIsMobile = () => {
+    if (typeof window === 'undefined') return false;
+    return window.innerWidth <= 768 || (window.innerWidth <= 920 && window.innerHeight > window.innerWidth);
+  };
+
+  const [isMobile, setIsMobile] = useState<boolean>(getIsMobile);
+
+  useEffect(() => {
+    const check = () => setIsMobile(getIsMobile());
+    window.addEventListener('resize', check);
+    window.addEventListener('orientationchange', check);
+    return () => {
+      window.removeEventListener('resize', check);
+      window.removeEventListener('orientationchange', check);
+    };
+  }, []);
+
+  return isMobile;
 };
 
 export const usePublicContent = (): PublicContentContextType => {

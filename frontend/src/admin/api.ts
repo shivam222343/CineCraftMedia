@@ -499,8 +499,9 @@ export const apiUploadAssetFile = async (
   key = 'media',
   altText = '',
   aspectRatio = '16:9'
-): Promise<{ success: boolean; asset?: MediaAsset; message?: string }> => {
+): Promise<{ success: boolean; asset?: MediaAsset; isLive?: boolean; message?: string }> => {
   const token = getStoredToken();
+  const grant = getStoredPermanentGrant();
   const formData = new FormData();
   formData.append('asset', file);
   formData.append('section', section);
@@ -508,12 +509,15 @@ export const apiUploadAssetFile = async (
   formData.append('altText', altText);
   formData.append('aspectRatio', aspectRatio);
 
+  let serverErrorMessage = '';
   try {
     const res = await fetch(`${API_BASE}/admin/cms/upload`, {
       method: 'POST',
       headers: {
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...(grant ? { 'x-admin-grant': grant } : {}),
       },
+      credentials: 'include',
       body: formData,
     });
 
@@ -521,10 +525,14 @@ export const apiUploadAssetFile = async (
       const data = await res.json();
       if (data.asset) {
         currentAssets.unshift(data.asset);
-        return { success: true, asset: data.asset };
+        return { success: true, asset: data.asset, isLive: true };
       }
+    } else {
+      const errData = await res.json().catch(() => ({}));
+      serverErrorMessage = errData.message || `Server returned ${res.status}`;
     }
   } catch (err: any) {
+    serverErrorMessage = err?.message || 'Network error uploading to server';
     console.warn('[Asset Upload API] Backend upload error, using local fallback:', err);
   }
 
@@ -552,7 +560,14 @@ export const apiUploadAssetFile = async (
     uploadedAt: new Date().toISOString(),
   };
   currentAssets.unshift(fallbackAsset);
-  return { success: true, asset: fallbackAsset, message: 'Saved in offline preview library.' };
+  return {
+    success: true,
+    asset: fallbackAsset,
+    isLive: false,
+    message: serverErrorMessage
+      ? `Upload fell back to browser preview (${serverErrorMessage}). Paste a public URL or re-sign in before publishing.`
+      : 'Saved in local browser preview.',
+  };
 };
 
 export const apiDeleteAsset = async (assetId: string): Promise<{ success: boolean; message: string }> => {

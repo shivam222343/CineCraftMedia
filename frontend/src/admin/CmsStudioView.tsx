@@ -918,7 +918,7 @@ export const CmsStudioView: React.FC<CmsStudioViewProps> = ({
                       onMouseDown={(e) => (e.currentTarget.style.transform = 'scale(0.97)')}
                       onMouseUp={(e) => (e.currentTarget.style.transform = 'scale(1)')}
                     >
-                      Explore Projects →
+                      Explore Projects
                     </button>
 
                     <button
@@ -1584,7 +1584,7 @@ export const CmsStudioView: React.FC<CmsStudioViewProps> = ({
                           cursor: 'pointer',
                         }}
                       >
-                        {localSections.hero.ctaText || 'Explore Projects'} →
+                        {localSections.hero.ctaText || 'Explore Projects'}
                       </button>
                       <button
                         style={{

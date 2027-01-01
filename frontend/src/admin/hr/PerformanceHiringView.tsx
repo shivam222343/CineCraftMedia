@@ -293,7 +293,7 @@ export const PerformanceHiringView: React.FC<PerformanceHiringViewProps> = ({ hr
                               notify(`Moved ${cand.name} to ${nextStage}`);
                             }}
                           >
-                            Move → {nextStage}
+                            Move to {nextStage}
                           </button>
                         )}
                         {(stage === 'Offer Released' || stage === 'Final Interview') && (

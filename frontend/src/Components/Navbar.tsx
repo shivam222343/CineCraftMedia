@@ -554,7 +554,6 @@ export const Navbar: React.FC<NavbarProps> = ({ onNavigateSection }) => {
                       onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = '#ff5121')}
                     >
                       <span>All work</span>
-                      <span style={{ fontSize: '15px' }}>→</span>
                     </button>
                   </div>
                 </div>
@@ -624,7 +623,6 @@ export const Navbar: React.FC<NavbarProps> = ({ onNavigateSection }) => {
                     onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = '#c84822')}
                   >
                     <span>All services</span>
-                    <span style={{ fontSize: '15px' }}>→</span>
                   </button>
                 </div>
               )}
@@ -694,7 +692,6 @@ export const Navbar: React.FC<NavbarProps> = ({ onNavigateSection }) => {
                         >
                           {val.title}
                         </span>
-                        <span style={{ fontSize: '11px', color: '#ff5121', fontWeight: 700 }}>→</span>
                       </div>
                     ))}
                   </div>
@@ -738,7 +735,6 @@ export const Navbar: React.FC<NavbarProps> = ({ onNavigateSection }) => {
                       }}
                     >
                       <span>About Us Page</span>
-                      <span>→</span>
                     </button>
                   </div>
                 </div>
@@ -901,7 +897,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onNavigateSection }) => {
                   cursor: 'pointer',
                 }}
               >
-                Full About Us Story Page →
+                Full About Us Story Page
               </button>
             </div>
 

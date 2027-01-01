@@ -302,16 +302,6 @@ export const WhatsAppButton: React.FC = () => {
                         {opt.desc}
                       </div>
                     </div>
-                    <span
-                      style={{
-                        color: '#25D366',
-                        fontSize: '16px',
-                        fontWeight: 700,
-                        opacity: 0.85,
-                      }}
-                    >
-                      →
-                    </span>
                   </button>
                 ))}
               </div>
