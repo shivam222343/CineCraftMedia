@@ -1,13 +1,22 @@
 import React, { useState } from 'react';
+import type { AdminUser } from '../types';
 import type { HrmsStoreSnapshot, AttendanceStatus } from '../hrTypes';
 import { hrApi } from '../hrApi';
+import { EmptyResultState } from './AdminVectors';
 
 interface AttendanceViewProps {
   hrData: HrmsStoreSnapshot;
+  isAdmin?: boolean;
+  currentUser?: AdminUser | null;
   onRefreshHr: () => Promise<void>;
 }
 
-export const AttendanceView: React.FC<AttendanceViewProps> = ({ hrData, onRefreshHr }) => {
+export const AttendanceView: React.FC<AttendanceViewProps> = ({
+  hrData,
+  isAdmin = true,
+  currentUser,
+  onRefreshHr,
+}) => {
   const [subTab, setSubTab] = useState<'muster' | 'regularizations' | 'shifts'>('muster');
   const [selectedDate, setSelectedDate] = useState(new Date().toISOString().split('T')[0]);
   const [deptFilter, setDeptFilter] = useState('All');
@@ -27,12 +36,27 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ hrData, onRefres
 
   const notify = (msg: string) => {
     setToast(msg);
-    setTimeout(() => setToast(null), 3200);
+    setTimeout(() => setToast(null), 1800);
   };
 
-  const activeEmps = hrData.employees.filter(
-    (e) => e.status !== 'Separated' && (deptFilter === 'All' || e.department === deptFilter)
-  );
+  const myEmp = currentUser
+    ? hrData.employees.find((e) => e.email.toLowerCase() === currentUser.email.toLowerCase()) ||
+      hrData.employees[0]
+    : hrData.employees[0];
+
+  const activeEmps = hrData.employees.filter((e) => {
+    if (e.status === 'Separated') return false;
+    if (!isAdmin && myEmp && e.id !== myEmp.id) return false;
+    return deptFilter === 'All' || e.department === deptFilter;
+  });
+
+  const visibleRegularizations = hrData.attendance.filter((a) => {
+    if (!a.regularizationRequest) return false;
+    if (!isAdmin && myEmp) {
+      return a.employeeId === myEmp.id || (a.employeeName || '').toLowerCase() === (currentUser?.name || '').toLowerCase();
+    }
+    return true;
+  });
 
   const departments = Array.from(new Set(hrData.employees.map((e) => e.department)));
 
@@ -82,11 +106,17 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ hrData, onRefres
       <div className="adm-view-header">
         <div className="adm-view-title">
           <h1>Time, Attendance & Shift Roster</h1>
-          <p>Monitor live studio punches, handle regularization requests, and configure flexible shift rosters.</p>
+          <p>
+            {isAdmin
+              ? 'Monitor live studio punches, handle regularization requests, and configure flexible shift rosters.'
+              : 'Track your daily attendance logs, work mode punches, and studio shift timings.'}
+          </p>
         </div>
-        <button className="adm-btn adm-btn-primary" onClick={() => setShowShiftModal(true)}>
-          + Create Studio Shift
-        </button>
+        {isAdmin && (
+          <button className="adm-btn adm-btn-primary" onClick={() => setShowShiftModal(true)}>
+            + Create Studio Shift
+          </button>
+        )}
       </div>
 
       {toast && <div className="hr-toast-banner">✓ {toast}</div>}
@@ -144,56 +174,74 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ hrData, onRefres
                     <th>Total Hours</th>
                     <th>Location Mode</th>
                     <th>Status</th>
-                    <th>Admin Override</th>
+                    <th>{isAdmin ? 'Admin Override' : 'Quick Punch'}</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {activeEmps.map((emp) => {
-                    const log = hrData.attendance.find((a) => a.employeeId === emp.id && a.date === selectedDate);
-                    const status = log?.status || 'Absent';
-                    return (
-                      <tr key={emp.id}>
-                        <td>
-                          <strong>{emp.fullName}</strong>
-                          <div style={{ fontSize: '11.5px', color: 'var(--adm-text-muted)' }}>
-                            {emp.employeeCode} • {emp.department}
-                          </div>
-                        </td>
-                        <td>{emp.shiftName}</td>
-                        <td>
-                          {log?.clockIn ? (
-                            <span>
-                              {log.clockIn} → {log.clockOut || 'Working...'}
-                            </span>
-                          ) : (
-                            <span style={{ color: 'var(--adm-text-subtle)' }}>No Punch</span>
-                          )}
-                        </td>
-                        <td style={{ fontWeight: 700 }}>{log?.workHours ? `${log.workHours} hrs` : '0.0 hrs'}</td>
-                        <td>{log?.location || emp.workLocation}</td>
-                        <td>
-                          <span className={`hr-kpi-pill ${getBadgeStyle(status)}`}>{status}</span>
-                        </td>
-                        <td>
-                          <select
-                            className="adm-select"
-                            style={{ padding: '5px 8px', fontSize: '12px', width: '130px' }}
-                            value={status}
-                            onChange={(e) => handleMarkStatus(emp.id, e.target.value as AttendanceStatus)}
-                          >
-                            <option value="Present">Present</option>
-                            <option value="On-Set">On-Set Shoot</option>
-                            <option value="WFH">WFH</option>
-                            <option value="Late">Late</option>
-                            <option value="Half-Day">Half-Day</option>
-                            <option value="On Leave">On Leave</option>
-                            <option value="Absent">Absent</option>
-                            <option value="Regularized">Regularized</option>
-                          </select>
-                        </td>
-                      </tr>
-                    );
-                  })}
+                  {activeEmps.length === 0 ? (
+                    <tr>
+                      <td colSpan={7}>
+                        <EmptyResultState compact title="No attendance records" subtitle="No active crew match the selected filter." />
+                      </td>
+                    </tr>
+                  ) : (
+                    activeEmps.map((emp) => {
+                      const log = hrData.attendance.find((a) => a.employeeId === emp.id && a.date === selectedDate);
+                      const status = log?.status || 'Absent';
+                      return (
+                        <tr key={emp.id}>
+                          <td>
+                            <strong>{emp.fullName}</strong>
+                            <div style={{ fontSize: '11.5px', color: 'var(--adm-text-muted)' }}>
+                              {emp.employeeCode} • {emp.department}
+                            </div>
+                          </td>
+                          <td>{emp.shiftName}</td>
+                          <td>
+                            {log?.clockIn ? (
+                              <span>
+                                {log.clockIn} → {log.clockOut || 'Working...'}
+                              </span>
+                            ) : (
+                              <span style={{ color: 'var(--adm-text-subtle)' }}>No Punch</span>
+                            )}
+                          </td>
+                          <td style={{ fontWeight: 700 }}>{log?.workHours ? `${log.workHours} hrs` : '0.0 hrs'}</td>
+                          <td>{log?.location || emp.workLocation}</td>
+                          <td>
+                            <span className={`hr-kpi-pill ${getBadgeStyle(status)}`}>{status}</span>
+                          </td>
+                          <td>
+                            {isAdmin ? (
+                              <select
+                                className="adm-select"
+                                style={{ padding: '5px 8px', fontSize: '12px', width: '130px' }}
+                                value={status}
+                                onChange={(e) => handleMarkStatus(emp.id, e.target.value as AttendanceStatus)}
+                              >
+                                <option value="Present">Present</option>
+                                <option value="On-Set">On-Set Shoot</option>
+                                <option value="WFH">WFH</option>
+                                <option value="Late">Late</option>
+                                <option value="Half-Day">Half-Day</option>
+                                <option value="On Leave">On Leave</option>
+                                <option value="Absent">Absent</option>
+                                <option value="Regularized">Regularized</option>
+                              </select>
+                            ) : (
+                              <button
+                                className="adm-btn adm-btn-secondary"
+                                style={{ padding: '5px 10px', fontSize: '12px' }}
+                                onClick={() => handleMarkStatus(emp.id, 'Present')}
+                              >
+                                {log?.clockIn ? 'Update Punch' : 'Check In'}
+                              </button>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
                 </tbody>
               </table>
             </div>
@@ -208,14 +256,14 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ hrData, onRefres
             <h3>Attendance Regularization Requests</h3>
           </div>
           <div style={{ padding: '20px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
-            {hrData.attendance.filter((a) => a.regularizationRequest).length === 0 ? (
-              <div style={{ textAlign: 'center', padding: '30px', color: 'var(--adm-text-muted)' }}>
-                No regularization requests found.
-              </div>
+            {visibleRegularizations.length === 0 ? (
+              <EmptyResultState
+                compact
+                title="No regularization requests"
+                subtitle="No punch correction requests found."
+              />
             ) : (
-              hrData.attendance
-                .filter((a) => a.regularizationRequest)
-                .map((att) => (
+              visibleRegularizations.map((att) => (
                   <div key={att.id} className="hr-inbox-row">
                     <div>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
@@ -239,7 +287,7 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ hrData, onRefres
                       </div>
                     </div>
 
-                    {att.regularizationRequest?.status === 'Pending' && (
+                    {isAdmin && att.regularizationRequest?.status === 'Pending' && (
                       <div style={{ display: 'flex', gap: '8px' }}>
                         <button
                           className="adm-btn-approve"

@@ -10,6 +10,7 @@ import {
 } from '../../context/PublicContentContext';
 import { apiUploadAssetFile, getAssetDisplayUrl } from '../api';
 import { SocialPlatformIcon } from '../../Components/Icons';
+import { OpenMoji } from '../hr/AdminVectors';
 
 export type PublicSectionSlug =
   | 'site-hero'
@@ -310,7 +311,14 @@ export const PublicPagesManager: React.FC<PublicPagesManagerProps> = ({ sectionK
             ↺ Reset Defaults
           </button>
           <button type="button" className="adm-btn adm-btn-primary" onClick={handlePublish} disabled={saving}>
-            {saving ? 'Publishing...' : '💾 Publish to Live Website'}
+            {saving ? (
+              'Publishing...'
+            ) : (
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                <OpenMoji hex="1F4BE" size={16} />
+                Publish to Live Website
+              </span>
+            )}
           </button>
         </div>
       </div>

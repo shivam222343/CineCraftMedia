@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import type { LeadItem, LeadStatus } from './types';
 import { apiUpdateLeadStatus, apiAddLeadNote } from './api';
+import { EmptyResultState } from './hr/AdminVectors';
 
 interface LeadsCrmViewProps {
   leads: LeadItem[];
@@ -119,8 +120,12 @@ export const LeadsCrmView: React.FC<LeadsCrmViewProps> = ({ leads, onLeadsUpdate
             <tbody>
               {filteredLeads.length === 0 ? (
                 <tr>
-                  <td colSpan={6} style={{ textAlign: 'center', padding: '40px', color: '#94a3b8' }}>
-                    No client inquiries found matching your filters.
+                  <td colSpan={6}>
+                    <EmptyResultState
+                      compact
+                      title="No inquiries found"
+                      subtitle="No client inquiries match your current search or filter."
+                    />
                   </td>
                 </tr>
               ) : (

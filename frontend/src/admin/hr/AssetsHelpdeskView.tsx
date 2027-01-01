@@ -1,17 +1,46 @@
 import React, { useState } from 'react';
+import type { AdminUser } from '../types';
 import type { HrmsStoreSnapshot, HrAsset, HrTicket } from '../hrTypes';
 import { hrApi } from '../hrApi';
+import { EmptyResultState } from './AdminVectors';
 
 interface AssetsHelpdeskViewProps {
   hrData: HrmsStoreSnapshot;
+  isAdmin?: boolean;
+  currentUser?: AdminUser | null;
   onRefreshHr: () => Promise<void>;
 }
 
 const formatInr = (val: number) => `₹${Math.round(val).toLocaleString('en-IN')}`;
 
-export const AssetsHelpdeskView: React.FC<AssetsHelpdeskViewProps> = ({ hrData, onRefreshHr }) => {
+export const AssetsHelpdeskView: React.FC<AssetsHelpdeskViewProps> = ({
+  hrData,
+  isAdmin = true,
+  currentUser,
+  onRefreshHr,
+}) => {
   const [subTab, setSubTab] = useState<'assets' | 'tickets' | 'policies'>('assets');
   const [toast, setToast] = useState<string | null>(null);
+
+  const myEmp = currentUser
+    ? hrData.employees.find((e) => e.email.toLowerCase() === currentUser.email.toLowerCase()) ||
+      hrData.employees[0]
+    : hrData.employees[0];
+  const matchedSelfByEmail = currentUser
+    ? hrData.employees.find((e) => e.email.toLowerCase() === currentUser.email.toLowerCase())
+    : undefined;
+  const visibleAssets = isAdmin
+    ? hrData.assets
+    : hrData.assets.filter((a) => (matchedSelfByEmail ? a.assignedToId === matchedSelfByEmail.id : true));
+  const visibleTickets = isAdmin
+    ? hrData.tickets
+    : hrData.tickets.filter((t) =>
+        matchedSelfByEmail
+          ? t.employeeId === matchedSelfByEmail.id
+          : currentUser?.name
+          ? t.employeeName.toLowerCase() === currentUser.name.toLowerCase()
+          : false
+      );
 
   // Add Asset Modal
   const [showAssetModal, setShowAssetModal] = useState(false);
@@ -27,7 +56,7 @@ export const AssetsHelpdeskView: React.FC<AssetsHelpdeskViewProps> = ({ hrData, 
   // Add Ticket Modal
   const [showTicketModal, setShowTicketModal] = useState(false);
   const [ticketForm, setTicketForm] = useState({
-    employeeId: hrData.employees[0]?.id || '',
+    employeeId: myEmp?.id || hrData.employees[0]?.id || '',
     category: 'IT & Hardware' as HrTicket['category'],
     subject: '',
     description: '',
@@ -45,7 +74,7 @@ export const AssetsHelpdeskView: React.FC<AssetsHelpdeskViewProps> = ({ hrData, 
 
   const notify = (msg: string) => {
     setToast(msg);
-    setTimeout(() => setToast(null), 3200);
+    setTimeout(() => setToast(null), 1800);
   };
 
   const handleCreateAsset = async (e: React.FormEvent) => {
@@ -96,19 +125,27 @@ export const AssetsHelpdeskView: React.FC<AssetsHelpdeskViewProps> = ({ hrData, 
     <div className="adm-view-container">
       <div className="adm-view-header">
         <div className="adm-view-title">
-          <h1>Assets, Helpdesk & Policy Center</h1>
-          <p>HROne Operations Desk — allocate cameras/laptops, resolve employee support tickets, and publish company handbooks.</p>
+          <h1>{isAdmin ? 'Assets, Helpdesk & Policy Center' : 'My Assets, Helpdesk & Policies'}</h1>
+          <p>
+            {isAdmin
+              ? 'HROne Operations Desk — allocate cameras/laptops, resolve employee support tickets, and publish company handbooks.'
+              : 'View studio gear assigned to you, submit IT/HR helpdesk tickets, and review company handbooks.'}
+          </p>
         </div>
         <div className="adm-topbar-actions">
-          <button className="adm-btn adm-btn-secondary" onClick={() => setShowPolicyModal(true)}>
-            + Add HR Policy
-          </button>
+          {isAdmin && (
+            <button className="adm-btn adm-btn-secondary" onClick={() => setShowPolicyModal(true)}>
+              + Add HR Policy
+            </button>
+          )}
           <button className="adm-btn adm-btn-secondary" onClick={() => setShowTicketModal(true)}>
             + Log Support Ticket
           </button>
-          <button className="adm-btn adm-btn-primary" onClick={() => setShowAssetModal(true)}>
-            + Add Studio Asset
-          </button>
+          {isAdmin && (
+            <button className="adm-btn adm-btn-primary" onClick={() => setShowAssetModal(true)}>
+              + Add Studio Asset
+            </button>
+          )}
         </div>
       </div>
 
@@ -116,10 +153,12 @@ export const AssetsHelpdeskView: React.FC<AssetsHelpdeskViewProps> = ({ hrData, 
 
       <div className="adm-tabs">
         <button className={`adm-tab-btn ${subTab === 'assets' ? 'active' : ''}`} onClick={() => setSubTab('assets')}>
-          IT & Gear Inventory ({hrData.assets.length})
+          {isAdmin ? `IT & Gear Inventory (${hrData.assets.length})` : `My Assigned Gear (${visibleAssets.length})`}
         </button>
         <button className={`adm-tab-btn ${subTab === 'tickets' ? 'active' : ''}`} onClick={() => setSubTab('tickets')}>
-          Employee Helpdesk ({hrData.tickets.filter((t) => t.status === 'Open' || t.status === 'In Progress').length} Open)
+          {isAdmin
+            ? `Employee Helpdesk (${hrData.tickets.filter((t) => t.status === 'Open' || t.status === 'In Progress').length} Open)`
+            : `My Tickets (${visibleTickets.length})`}
         </button>
         <button className={`adm-tab-btn ${subTab === 'policies' ? 'active' : ''}`} onClick={() => setSubTab('policies')}>
           Company Policies & Handbooks ({hrData.policies.length})
@@ -138,58 +177,72 @@ export const AssetsHelpdeskView: React.FC<AssetsHelpdeskViewProps> = ({ hrData, 
                   <th>Value</th>
                   <th>Assigned To</th>
                   <th>Status</th>
-                  <th>Reassign / Return</th>
+                  {isAdmin && <th>Reassign / Return</th>}
                 </tr>
               </thead>
               <tbody>
-                {hrData.assets.map((ast) => (
-                  <tr key={ast.id}>
-                    <td>
-                      <strong>{ast.name}</strong>
-                      <div style={{ fontSize: '11.5px', color: 'var(--adm-primary)', fontWeight: 600 }}>{ast.assetTag}</div>
-                    </td>
-                    <td>
-                      <div>{ast.category}</div>
-                      <div style={{ fontSize: '11.5px', color: 'var(--adm-text-muted)' }}>SN: {ast.serialNumber}</div>
-                    </td>
-                    <td style={{ fontWeight: 600 }}>{formatInr(ast.value)}</td>
-                    <td>{ast.assignedToName || <span style={{ color: 'var(--adm-text-subtle)' }}>In Inventory Vault</span>}</td>
-                    <td>
-                      <span
-                        className={`hr-kpi-pill ${
-                          ast.status === 'Available' ? 'green' : ast.status === 'Assigned' ? 'blue' : 'amber'
-                        }`}
-                      >
-                        {ast.status}
-                      </span>
-                    </td>
-                    <td>
-                      <select
-                        className="adm-select"
-                        style={{ padding: '5px 8px', fontSize: '12px', minWidth: '165px' }}
-                        value={ast.assignedToId || ''}
-                        onChange={async (e) => {
-                          const targetId = e.target.value;
-                          const emp = hrData.employees.find((x) => x.id === targetId);
-                          await hrApi.assignAsset(ast.id, {
-                            assignedToId: targetId,
-                            assignedToName: emp?.fullName || '',
-                            status: targetId ? 'Assigned' : 'Available',
-                          });
-                          await onRefreshHr();
-                          notify(targetId ? `Assigned ${ast.name} to ${emp?.fullName}` : `Returned ${ast.name} to Vault`);
-                        }}
-                      >
-                        <option value="">Return to Vault (Available)</option>
-                        {hrData.employees.map((e) => (
-                          <option key={e.id} value={e.id}>
-                            Assign: {e.fullName}
-                          </option>
-                        ))}
-                      </select>
+                {visibleAssets.length === 0 ? (
+                  <tr>
+                    <td colSpan={isAdmin ? 6 : 5}>
+                      <EmptyResultState
+                        compact
+                        title="No assigned assets"
+                        subtitle="Studio equipment or laptops issued to you will appear here."
+                      />
                     </td>
                   </tr>
-                ))}
+                ) : (
+                  visibleAssets.map((ast) => (
+                    <tr key={ast.id}>
+                      <td>
+                        <strong>{ast.name}</strong>
+                        <div style={{ fontSize: '11.5px', color: 'var(--adm-primary)', fontWeight: 600 }}>{ast.assetTag}</div>
+                      </td>
+                      <td>
+                        <div>{ast.category}</div>
+                        <div style={{ fontSize: '11.5px', color: 'var(--adm-text-muted)' }}>SN: {ast.serialNumber}</div>
+                      </td>
+                      <td style={{ fontWeight: 600 }}>{formatInr(ast.value)}</td>
+                      <td>{ast.assignedToName || <span style={{ color: 'var(--adm-text-subtle)' }}>In Inventory Vault</span>}</td>
+                      <td>
+                        <span
+                          className={`hr-kpi-pill ${
+                            ast.status === 'Available' ? 'green' : ast.status === 'Assigned' ? 'blue' : 'amber'
+                          }`}
+                        >
+                          {ast.status}
+                        </span>
+                      </td>
+                      {isAdmin && (
+                        <td>
+                          <select
+                            className="adm-select"
+                            style={{ padding: '5px 8px', fontSize: '12px', minWidth: '165px' }}
+                            value={ast.assignedToId || ''}
+                            onChange={async (e) => {
+                              const targetId = e.target.value;
+                              const emp = hrData.employees.find((x) => x.id === targetId);
+                              await hrApi.assignAsset(ast.id, {
+                                assignedToId: targetId,
+                                assignedToName: emp?.fullName || '',
+                                status: targetId ? 'Assigned' : 'Available',
+                              });
+                              await onRefreshHr();
+                              notify(targetId ? `Assigned ${ast.name} to ${emp?.fullName}` : `Returned ${ast.name} to Vault`);
+                            }}
+                          >
+                            <option value="">Return to Vault (Available)</option>
+                            {hrData.employees.map((e) => (
+                              <option key={e.id} value={e.id}>
+                                Assign: {e.fullName}
+                              </option>
+                            ))}
+                          </select>
+                        </td>
+                      )}
+                    </tr>
+                  ))
+                )}
               </tbody>
             </table>
           </div>
@@ -207,73 +260,91 @@ export const AssetsHelpdeskView: React.FC<AssetsHelpdeskViewProps> = ({ hrData, 
                   <th>Employee</th>
                   <th>Category & Priority</th>
                   <th>Status</th>
-                  <th>Quick Resolution</th>
+                  <th>{isAdmin ? 'Quick Resolution' : 'Resolution Note'}</th>
                 </tr>
               </thead>
               <tbody>
-                {hrData.tickets.map((t) => (
-                  <tr key={t.id}>
-                    <td>
-                      <strong>{t.subject}</strong>
-                      <div style={{ fontSize: '11.5px', color: 'var(--adm-text-muted)' }}>
-                        {t.ticketNumber} • {t.description}
-                      </div>
-                      {t.resolutionNote && (
-                        <div style={{ fontSize: '11.5px', color: 'var(--adm-accent-blue, #055dff)', marginTop: '4px' }}>
-                          Note: {t.resolutionNote}
-                        </div>
-                      )}
-                    </td>
-                    <td>
-                      <strong>{t.employeeName}</strong>
-                      <div style={{ fontSize: '11.5px', color: 'var(--adm-text-muted)' }}>{t.department}</div>
-                    </td>
-                    <td>
-                      <div>{t.category}</div>
-                      <span
-                        className={`hr-kpi-pill ${
-                          t.priority === 'Urgent' || t.priority === 'High' ? 'red' : 'amber'
-                        }`}
-                      >
-                        {t.priority}
-                      </span>
-                    </td>
-                    <td>
-                      <span
-                        className={`hr-kpi-pill ${
-                          t.status === 'Resolved' || t.status === 'Closed'
-                            ? 'green'
-                            : t.status === 'In Progress'
-                            ? 'blue'
-                            : 'amber'
-                        }`}
-                      >
-                        {t.status}
-                      </span>
-                    </td>
-                    <td>
-                      <select
-                        className="adm-select"
-                        style={{ padding: '5px 8px', fontSize: '12px', minWidth: '130px' }}
-                        value={t.status}
-                        onChange={async (e) => {
-                          const nextStatus = e.target.value as HrTicket['status'];
-                          await hrApi.updateTicket(t.id, {
-                            status: nextStatus,
-                            resolutionNote: nextStatus === 'Resolved' ? 'Resolved by HR Operations Desk' : t.resolutionNote,
-                          });
-                          await onRefreshHr();
-                          notify(`Updated ${t.ticketNumber} to ${nextStatus}`);
-                        }}
-                      >
-                        <option value="Open">Open</option>
-                        <option value="In Progress">In Progress</option>
-                        <option value="Resolved">Resolved</option>
-                        <option value="Closed">Closed</option>
-                      </select>
+                {visibleTickets.length === 0 ? (
+                  <tr>
+                    <td colSpan={5}>
+                      <EmptyResultState
+                        compact
+                        title="No helpdesk tickets"
+                        subtitle="No support tickets found. Raise one anytime via + Log Support Ticket."
+                      />
                     </td>
                   </tr>
-                ))}
+                ) : (
+                  visibleTickets.map((t) => (
+                    <tr key={t.id}>
+                      <td>
+                        <strong>{t.subject}</strong>
+                        <div style={{ fontSize: '11.5px', color: 'var(--adm-text-muted)' }}>
+                          {t.ticketNumber} • {t.description}
+                        </div>
+                        {t.resolutionNote && (
+                          <div style={{ fontSize: '11.5px', color: 'var(--adm-accent-blue, #055dff)', marginTop: '4px' }}>
+                            Note: {t.resolutionNote}
+                          </div>
+                        )}
+                      </td>
+                      <td>
+                        <strong>{t.employeeName}</strong>
+                        <div style={{ fontSize: '11.5px', color: 'var(--adm-text-muted)' }}>{t.department}</div>
+                      </td>
+                      <td>
+                        <div>{t.category}</div>
+                        <span
+                          className={`hr-kpi-pill ${
+                            t.priority === 'Urgent' || t.priority === 'High' ? 'red' : 'amber'
+                          }`}
+                        >
+                          {t.priority}
+                        </span>
+                      </td>
+                      <td>
+                        <span
+                          className={`hr-kpi-pill ${
+                            t.status === 'Resolved' || t.status === 'Closed'
+                              ? 'green'
+                              : t.status === 'In Progress'
+                              ? 'blue'
+                              : 'amber'
+                          }`}
+                        >
+                          {t.status}
+                        </span>
+                      </td>
+                      <td>
+                        {isAdmin ? (
+                          <select
+                            className="adm-select"
+                            style={{ padding: '5px 8px', fontSize: '12px', minWidth: '130px' }}
+                            value={t.status}
+                            onChange={async (e) => {
+                              const nextStatus = e.target.value as HrTicket['status'];
+                              await hrApi.updateTicket(t.id, {
+                                status: nextStatus,
+                                resolutionNote: nextStatus === 'Resolved' ? 'Resolved by HR Operations Desk' : t.resolutionNote,
+                              });
+                              await onRefreshHr();
+                              notify(`Updated ${t.ticketNumber} to ${nextStatus}`);
+                            }}
+                          >
+                            <option value="Open">Open</option>
+                            <option value="In Progress">In Progress</option>
+                            <option value="Resolved">Resolved</option>
+                            <option value="Closed">Closed</option>
+                          </select>
+                        ) : (
+                          <span style={{ fontSize: '12px', color: 'var(--adm-text-muted)' }}>
+                            {t.resolutionNote || 'Queued with IT / HR Desk'}
+                          </span>
+                        )}
+                      </td>
+                    </tr>
+                  ))
+                )}
               </tbody>
             </table>
           </div>
@@ -370,8 +441,17 @@ export const AssetsHelpdeskView: React.FC<AssetsHelpdeskViewProps> = ({ hrData, 
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
                   <div>
                     <label className="adm-form-label">Employee</label>
-                    <select className="adm-select" value={ticketForm.employeeId} onChange={(e) => setTicketForm({ ...ticketForm, employeeId: e.target.value })}>
-                      {hrData.employees.map((e) => <option key={e.id} value={e.id}>{e.fullName}</option>)}
+                    <select
+                      className="adm-select"
+                      value={ticketForm.employeeId}
+                      disabled={!isAdmin}
+                      onChange={(e) => setTicketForm({ ...ticketForm, employeeId: e.target.value })}
+                    >
+                      {(isAdmin ? hrData.employees : hrData.employees.filter((e) => e.id === myEmp?.id)).map((e) => (
+                        <option key={e.id} value={e.id}>
+                          {e.fullName}
+                        </option>
+                      ))}
                     </select>
                   </div>
                   <div>

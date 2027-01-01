@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import type { InvoiceItem, InvoiceLineItem, InvoiceStatus, LeadItem } from './types';
 import { apiCreateInvoice, apiUpdateInvoiceStatus, API_BASE } from './api';
+import { EmptyResultState, OpenMoji } from './hr/AdminVectors';
 
 interface InvoicingViewProps {
   invoices: InvoiceItem[];
@@ -212,8 +213,12 @@ export const InvoicingView: React.FC<InvoicingViewProps> = ({
             <tbody>
               {filteredInvoices.length === 0 ? (
                 <tr>
-                  <td colSpan={7} style={{ textAlign: 'center', padding: '40px', color: '#94a3b8' }}>
-                    No invoices found.
+                  <td colSpan={7}>
+                    <EmptyResultState
+                      compact
+                      title="No invoices found"
+                      subtitle="No invoices match your search or status filter."
+                    />
                   </td>
                 </tr>
               ) : (
@@ -669,7 +674,10 @@ export const InvoicingView: React.FC<InvoicingViewProps> = ({
                   window.print();
                 }}
               >
-                🖨️ Print / Save as PDF
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                  <OpenMoji hex="1F5A8" size={16} />
+                  Print / Save as PDF
+                </span>
               </button>
               <button
                 className="adm-btn adm-btn-primary"

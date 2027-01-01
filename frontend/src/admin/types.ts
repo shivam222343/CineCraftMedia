@@ -1,4 +1,16 @@
-export type AdminRole = 'admin' | 'superadmin' | 'editor';
+export type AdminRole = 'admin' | 'member' | 'superadmin' | 'editor';
+
+export interface PortalUserRecord {
+  id: string;
+  email: string;
+  name: string;
+  role: 'admin' | 'member';
+  isActive: boolean;
+  passwordSet?: boolean;
+  isOwner?: boolean;
+  avatar?: string;
+  lastLogin?: string;
+}
 
 export interface AdminNotification {
   id: string;
@@ -19,9 +31,12 @@ export interface AdminUser {
   email: string;
   name: string;
   avatar?: string;
+  phone?: string;
+  designation?: string;
   role: AdminRole;
   lastLogin?: string;
   passwordSet?: boolean;
+  dontShowPasswordPrompt?: boolean;
 }
 
 export interface ThemeConfig {

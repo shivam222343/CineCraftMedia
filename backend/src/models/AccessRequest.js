@@ -35,6 +35,16 @@ const accessRequestSchema = new mongoose.Schema(
       default: 'pending',
       index: true,
     },
+    requestedRole: {
+      type: String,
+      enum: ['admin', 'member'],
+      default: 'member',
+    },
+    assignedRole: {
+      type: String,
+      enum: ['admin', 'member'],
+      default: 'member',
+    },
     read: {
       type: Boolean,
       default: false,

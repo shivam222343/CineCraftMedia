@@ -1,9 +1,13 @@
 import React, { useState } from 'react';
+import type { AdminUser } from '../types';
 import type { HrmsStoreSnapshot, HrPayrollRun, HrPayrollEntry } from '../hrTypes';
 import { hrApi } from '../hrApi';
+import { EmptyResultState, OpenMoji } from './AdminVectors';
 
 interface PayrollViewProps {
   hrData: HrmsStoreSnapshot;
+  isAdmin?: boolean;
+  currentUser?: AdminUser | null;
   onRefreshHr: () => Promise<void>;
 }
 
@@ -14,7 +18,12 @@ const MONTHS = [
   'July', 'August', 'September', 'October', 'November', 'December',
 ];
 
-export const PayrollView: React.FC<PayrollViewProps> = ({ hrData, onRefreshHr }) => {
+export const PayrollView: React.FC<PayrollViewProps> = ({
+  hrData,
+  isAdmin = true,
+  currentUser,
+  onRefreshHr,
+}) => {
   const [subTab, setSubTab] = useState<'runs' | 'ctc' | 'expenses'>('runs');
   const [selectedRunId, setSelectedRunId] = useState<string>(hrData.payrollRuns[0]?.id || '');
   const [payslipEntry, setPayslipEntry] = useState<{ run: HrPayrollRun; entry: HrPayrollEntry } | null>(null);
@@ -23,8 +32,17 @@ export const PayrollView: React.FC<PayrollViewProps> = ({ hrData, onRefreshHr })
   const [runYear, setRunYear] = useState<number>(new Date().getFullYear());
   const [bonusMap, setBonusMap] = useState<Record<string, number>>({});
   const [showExpenseModal, setShowExpenseModal] = useState(false);
+
+  const myEmp = currentUser
+    ? hrData.employees.find((e) => e.email.toLowerCase() === currentUser.email.toLowerCase()) ||
+      hrData.employees[0]
+    : hrData.employees[0];
+  const matchedSelfByEmail = currentUser
+    ? hrData.employees.find((e) => e.email.toLowerCase() === currentUser.email.toLowerCase())
+    : undefined;
+
   const [expForm, setExpForm] = useState({
-    employeeId: hrData.employees[0]?.id || '',
+    employeeId: myEmp?.id || hrData.employees[0]?.id || '',
     title: '',
     category: 'Travel & Shoot' as any,
     amount: 2500,
@@ -36,10 +54,30 @@ export const PayrollView: React.FC<PayrollViewProps> = ({ hrData, onRefreshHr })
 
   const notify = (msg: string) => {
     setToast(msg);
-    setTimeout(() => setToast(null), 3200);
+    setTimeout(() => setToast(null), 1800);
   };
 
   const activeRun = hrData.payrollRuns.find((r) => r.id === selectedRunId) || hrData.payrollRuns[0];
+  const visibleRunEntries = activeRun
+    ? isAdmin
+      ? activeRun.entries
+      : activeRun.entries.filter((en) =>
+          matchedSelfByEmail
+            ? en.employeeId === matchedSelfByEmail.id
+            : currentUser?.name
+            ? en.employeeName.toLowerCase() === currentUser.name.toLowerCase()
+            : true
+        )
+    : [];
+  const visibleExpenses = isAdmin
+    ? hrData.expenses
+    : hrData.expenses.filter((ex) =>
+        matchedSelfByEmail
+          ? ex.employeeId === matchedSelfByEmail.id
+          : currentUser?.name
+          ? ex.employeeName.toLowerCase() === currentUser.name.toLowerCase()
+          : false
+      );
 
   const handleRunPayroll = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -76,16 +114,25 @@ export const PayrollView: React.FC<PayrollViewProps> = ({ hrData, onRefreshHr })
     <div className="adm-view-container">
       <div className="adm-view-header">
         <div className="adm-view-title">
-          <h1>Payroll, Statutory & Expense Claims</h1>
-          <p>HROne Automated Payroll Engine — compute LOP, PF/PT/TDS deductions, disburse salaries, generate payslips & settle claims.</p>
+          <h1>{isAdmin ? 'Payroll, Statutory & Expense Claims' : 'My Payslips, Salary & Expense Claims'}</h1>
+          <p>
+            {isAdmin
+              ? 'HROne Automated Payroll Engine — compute LOP, PF/PT/TDS deductions, disburse salaries, generate payslips & settle claims.'
+              : 'View your monthly payslips, compensation breakdown, and submit shoot or travel expense reimbursements.'}
+          </p>
         </div>
         <div className="adm-topbar-actions">
           <button className="adm-btn adm-btn-secondary" onClick={() => setShowExpenseModal(true)}>
             + Add Expense Claim
           </button>
-          <button className="adm-btn adm-btn-primary" onClick={() => setShowRunModal(true)}>
-            ⚡ Run Monthly Payroll
-          </button>
+          {isAdmin && (
+            <button className="adm-btn adm-btn-primary" onClick={() => setShowRunModal(true)}>
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                <OpenMoji hex="26A1" size={16} />
+                Run Monthly Payroll
+              </span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -93,13 +140,17 @@ export const PayrollView: React.FC<PayrollViewProps> = ({ hrData, onRefreshHr })
 
       <div className="adm-tabs">
         <button className={`adm-tab-btn ${subTab === 'runs' ? 'active' : ''}`} onClick={() => setSubTab('runs')}>
-          Payroll Runs & Payslips ({hrData.payrollRuns.length})
+          {isAdmin ? `Payroll Runs & Payslips (${hrData.payrollRuns.length})` : `My Payslips (${hrData.payrollRuns.length})`}
         </button>
-        <button className={`adm-tab-btn ${subTab === 'ctc' ? 'active' : ''}`} onClick={() => setSubTab('ctc')}>
-          Salary Structures & CTC
-        </button>
+        {isAdmin && (
+          <button className={`adm-tab-btn ${subTab === 'ctc' ? 'active' : ''}`} onClick={() => setSubTab('ctc')}>
+            Salary Structures & CTC
+          </button>
+        )}
         <button className={`adm-tab-btn ${subTab === 'expenses' ? 'active' : ''}`} onClick={() => setSubTab('expenses')}>
-          Expense Claims ({hrData.expenses.filter((x) => x.status === 'Pending').length} Pending)
+          {isAdmin
+            ? `Expense Claims (${hrData.expenses.filter((x) => x.status === 'Pending').length} Pending)`
+            : `My Expenses (${visibleExpenses.length})`}
         </button>
       </div>
 
@@ -120,7 +171,7 @@ export const PayrollView: React.FC<PayrollViewProps> = ({ hrData, onRefreshHr })
               ))}
             </div>
 
-            {activeRun && (
+            {activeRun && isAdmin && (
               <div style={{ display: 'flex', gap: '8px' }}>
                 {activeRun.status !== 'Locked' && activeRun.status !== 'Paid' && (
                   <button
@@ -131,7 +182,10 @@ export const PayrollView: React.FC<PayrollViewProps> = ({ hrData, onRefreshHr })
                       notify(`Locked ${activeRun.label} payroll batch`);
                     }}
                   >
-                    🔒 Lock Batch
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                      <OpenMoji hex="1F512" size={15} />
+                      Lock Batch
+                    </span>
                   </button>
                 )}
                 {activeRun.status !== 'Paid' && (
@@ -185,47 +239,62 @@ export const PayrollView: React.FC<PayrollViewProps> = ({ hrData, onRefreshHr })
                       </tr>
                     </thead>
                     <tbody>
-                      {activeRun.entries.map((entry) => (
-                        <tr key={entry.employeeId}>
-                          <td>
-                            <strong>{entry.employeeName}</strong>
-                            <div style={{ fontSize: '11.5px', color: 'var(--adm-text-muted)' }}>
-                              {entry.employeeCode} • {entry.designation}
-                            </div>
-                          </td>
-                          <td>
-                            <span>{entry.payableDays} Paid</span>
-                            {entry.lopDays > 0 && (
-                              <span style={{ color: '#ef4444', marginLeft: '6px', fontWeight: 700 }}>
-                                ({entry.lopDays} LOP)
-                              </span>
-                            )}
-                          </td>
-                          <td>
-                            {formatInr(entry.grossEarnings)}
-                            {(entry.bonus > 0 || entry.reimbursement > 0) && (
-                              <div style={{ fontSize: '11px', color: 'var(--adm-accent-blue, #055dff)' }}>
-                                Incl. Bonus/Reimb: {formatInr(entry.bonus + entry.reimbursement)}
-                              </div>
-                            )}
-                          </td>
-                          <td style={{ color: '#f59e0b' }}>-{formatInr(entry.totalDeductions)}</td>
-                          <td style={{ fontWeight: 800, color: 'var(--adm-accent-blue, #055dff)' }}>{formatInr(entry.netPay)}</td>
-                          <td>
-                            <div>{entry.bankAccount}</div>
-                            <div style={{ fontSize: '11px', color: 'var(--adm-text-subtle)' }}>PAN: {entry.pan}</div>
-                          </td>
-                          <td>
-                            <button
-                              className="adm-btn adm-btn-secondary"
-                              style={{ padding: '5px 12px', fontSize: '12px' }}
-                              onClick={() => setPayslipEntry({ run: activeRun, entry })}
-                            >
-                              📄 View Payslip
-                            </button>
+                      {visibleRunEntries.length === 0 ? (
+                        <tr>
+                          <td colSpan={7}>
+                            <EmptyResultState
+                              compact
+                              title="No payslip entries"
+                              subtitle="No payslip records available for this payroll cycle."
+                            />
                           </td>
                         </tr>
-                      ))}
+                      ) : (
+                        visibleRunEntries.map((entry) => (
+                          <tr key={entry.employeeId}>
+                            <td>
+                              <strong>{entry.employeeName}</strong>
+                              <div style={{ fontSize: '11.5px', color: 'var(--adm-text-muted)' }}>
+                                {entry.employeeCode} • {entry.designation}
+                              </div>
+                            </td>
+                            <td>
+                              <span>{entry.payableDays} Paid</span>
+                              {entry.lopDays > 0 && (
+                                <span style={{ color: '#ef4444', marginLeft: '6px', fontWeight: 700 }}>
+                                  ({entry.lopDays} LOP)
+                                </span>
+                              )}
+                            </td>
+                            <td>
+                              {formatInr(entry.grossEarnings)}
+                              {(entry.bonus > 0 || entry.reimbursement > 0) && (
+                                <div style={{ fontSize: '11px', color: 'var(--adm-accent-blue, #055dff)' }}>
+                                  Incl. Bonus/Reimb: {formatInr(entry.bonus + entry.reimbursement)}
+                                </div>
+                              )}
+                            </td>
+                            <td style={{ color: '#f59e0b' }}>-{formatInr(entry.totalDeductions)}</td>
+                            <td style={{ fontWeight: 800, color: 'var(--adm-accent-blue, #055dff)' }}>{formatInr(entry.netPay)}</td>
+                            <td>
+                              <div>{entry.bankAccount}</div>
+                              <div style={{ fontSize: '11px', color: 'var(--adm-text-subtle)' }}>PAN: {entry.pan}</div>
+                            </td>
+                            <td>
+                              <button
+                                className="adm-btn adm-btn-secondary"
+                                style={{ padding: '5px 12px', fontSize: '12px' }}
+                                onClick={() => setPayslipEntry({ run: activeRun, entry })}
+                              >
+                                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+                                  <OpenMoji hex="1F4C4" size={15} />
+                                  View Payslip
+                                </span>
+                              </button>
+                            </td>
+                          </tr>
+                        ))
+                      )}
                     </tbody>
                   </table>
                 </div>
@@ -235,8 +304,8 @@ export const PayrollView: React.FC<PayrollViewProps> = ({ hrData, onRefreshHr })
         </div>
       )}
 
-      {/* TAB 2: SALARY STRUCTURES */}
-      {subTab === 'ctc' && (
+      {/* TAB 2: SALARY STRUCTURES (ADMIN ONLY) */}
+      {isAdmin && subTab === 'ctc' && (
         <div className="adm-card">
           <div className="adm-table-wrap">
             <table className="adm-table">
@@ -252,7 +321,7 @@ export const PayrollView: React.FC<PayrollViewProps> = ({ hrData, onRefreshHr })
                 </tr>
               </thead>
               <tbody>
-                {hrData.employees.map((emp) => {
+                {hrData.employees.filter((e) => Boolean(e.salaryStructure)).map((emp) => {
                   const s = emp.salaryStructure;
                   const grossMo = s.basicMonthly + s.hraMonthly + s.specialAllowance;
                   const dedMo = s.pfDeduction + s.professionalTax + s.tdsMonthly;
@@ -296,81 +365,99 @@ export const PayrollView: React.FC<PayrollViewProps> = ({ hrData, onRefreshHr })
                 </tr>
               </thead>
               <tbody>
-                {hrData.expenses.map((exp) => (
-                  <tr key={exp.id}>
-                    <td>
-                      <strong>{exp.employeeName}</strong>
-                      <div style={{ fontSize: '11.5px', color: 'var(--adm-text-muted)' }}>{exp.department}</div>
-                    </td>
-                    <td>
-                      <strong>{exp.title}</strong>
-                      <div style={{ fontSize: '11.5px', color: 'var(--adm-text-subtle)' }}>
-                        Ref: {exp.receiptRef} • {exp.description}
-                      </div>
-                    </td>
-                    <td>
-                      <span className="hr-kpi-pill blue">{exp.category}</span>
-                    </td>
-                    <td>{exp.expenseDate}</td>
-                    <td style={{ fontWeight: 700 }}>{formatInr(exp.amount)}</td>
-                    <td>
-                      <span
-                        className={`hr-kpi-pill ${
-                          exp.status === 'Reimbursed' || exp.status === 'Approved'
-                            ? 'green'
-                            : exp.status === 'Rejected'
-                            ? 'red'
-                            : 'amber'
-                        }`}
-                      >
-                        {exp.status}
-                      </span>
-                    </td>
-                    <td>
-                      <div style={{ display: 'flex', gap: '6px' }}>
-                        {exp.status === 'Pending' && (
-                          <>
-                            <button
-                              className="adm-btn-approve"
-                              style={{ padding: '4px 10px', fontSize: '11.5px' }}
-                              onClick={async () => {
-                                await hrApi.decideExpense(exp.id, 'Approved', 'Approved for payout');
-                                await onRefreshHr();
-                                notify(`Approved expense ${exp.title}`);
-                              }}
-                            >
-                              Approve
-                            </button>
-                            <button
-                              className="adm-btn-reject"
-                              style={{ padding: '4px 10px', fontSize: '11.5px' }}
-                              onClick={async () => {
-                                await hrApi.decideExpense(exp.id, 'Rejected', 'Missing invoice');
-                                await onRefreshHr();
-                                notify('Expense rejected');
-                              }}
-                            >
-                              Reject
-                            </button>
-                          </>
-                        )}
-                        {exp.status === 'Approved' && (
-                          <button
-                            className="adm-btn adm-btn-primary"
-                            style={{ padding: '4px 10px', fontSize: '11.5px' }}
-                            onClick={async () => {
-                              await hrApi.decideExpense(exp.id, 'Reimbursed', 'Settled via NEFT');
-                              await onRefreshHr();
-                              notify(`Marked ${exp.title} as Reimbursed`);
-                            }}
-                          >
-                            Mark Reimbursed
-                          </button>
-                        )}
-                      </div>
+                {visibleExpenses.length === 0 ? (
+                  <tr>
+                    <td colSpan={7}>
+                      <EmptyResultState
+                        compact
+                        title="No expense claims"
+                        subtitle="No expense claims submitted yet."
+                      />
                     </td>
                   </tr>
-                ))}
+                ) : (
+                  visibleExpenses.map((exp) => (
+                    <tr key={exp.id}>
+                      <td>
+                        <strong>{exp.employeeName}</strong>
+                        <div style={{ fontSize: '11.5px', color: 'var(--adm-text-muted)' }}>{exp.department}</div>
+                      </td>
+                      <td>
+                        <strong>{exp.title}</strong>
+                        <div style={{ fontSize: '11.5px', color: 'var(--adm-text-subtle)' }}>
+                          Ref: {exp.receiptRef} • {exp.description}
+                        </div>
+                      </td>
+                      <td>
+                        <span className="hr-kpi-pill blue">{exp.category}</span>
+                      </td>
+                      <td>{exp.expenseDate}</td>
+                      <td style={{ fontWeight: 700 }}>{formatInr(exp.amount)}</td>
+                      <td>
+                        <span
+                          className={`hr-kpi-pill ${
+                            exp.status === 'Reimbursed' || exp.status === 'Approved'
+                              ? 'green'
+                              : exp.status === 'Rejected'
+                              ? 'red'
+                              : 'amber'
+                          }`}
+                        >
+                          {exp.status}
+                        </span>
+                      </td>
+                      <td>
+                        {isAdmin ? (
+                          <div style={{ display: 'flex', gap: '6px' }}>
+                            {exp.status === 'Pending' && (
+                              <>
+                                <button
+                                  className="adm-btn-approve"
+                                  style={{ padding: '4px 10px', fontSize: '11.5px' }}
+                                  onClick={async () => {
+                                    await hrApi.decideExpense(exp.id, 'Approved', 'Approved for payout');
+                                    await onRefreshHr();
+                                    notify(`Approved expense ${exp.title}`);
+                                  }}
+                                >
+                                  Approve
+                                </button>
+                                <button
+                                  className="adm-btn-reject"
+                                  style={{ padding: '4px 10px', fontSize: '11.5px' }}
+                                  onClick={async () => {
+                                    await hrApi.decideExpense(exp.id, 'Rejected', 'Missing invoice');
+                                    await onRefreshHr();
+                                    notify('Expense rejected');
+                                  }}
+                                >
+                                  Reject
+                                </button>
+                              </>
+                            )}
+                            {exp.status === 'Approved' && (
+                              <button
+                                className="adm-btn adm-btn-primary"
+                                style={{ padding: '4px 10px', fontSize: '11.5px' }}
+                                onClick={async () => {
+                                  await hrApi.decideExpense(exp.id, 'Reimbursed', 'Settled via NEFT');
+                                  await onRefreshHr();
+                                  notify(`Marked ${exp.title} as Reimbursed`);
+                                }}
+                              >
+                                Mark Reimbursed
+                              </button>
+                            )}
+                          </div>
+                        ) : (
+                          <span style={{ fontSize: '11.5px', color: 'var(--adm-text-muted)' }}>
+                            {exp.status === 'Pending' ? 'Awaiting Finance' : exp.status}
+                          </span>
+                        )}
+                      </td>
+                    </tr>
+                  ))
+                )}
               </tbody>
             </table>
           </div>
@@ -517,7 +604,10 @@ export const PayrollView: React.FC<PayrollViewProps> = ({ hrData, onRefreshHr })
             </div>
             <div className="adm-modal-footer">
               <button className="adm-btn adm-btn-secondary" onClick={() => window.print()}>
-                🖨️ Print / Save PDF
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                  <OpenMoji hex="1F5A8" size={16} />
+                  Print / Save PDF
+                </span>
               </button>
               <button className="adm-btn adm-btn-primary" onClick={() => setPayslipEntry(null)}>
                 Close
@@ -544,9 +634,10 @@ export const PayrollView: React.FC<PayrollViewProps> = ({ hrData, onRefreshHr })
                   <select
                     className="adm-select"
                     value={expForm.employeeId}
+                    disabled={!isAdmin}
                     onChange={(e) => setExpForm({ ...expForm, employeeId: e.target.value })}
                   >
-                    {hrData.employees.map((e) => (
+                    {(isAdmin ? hrData.employees : hrData.employees.filter((e) => e.id === myEmp?.id)).map((e) => (
                       <option key={e.id} value={e.id}>
                         {e.fullName}
                       </option>

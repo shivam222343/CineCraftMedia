@@ -8,8 +8,12 @@ import {
   requestAccess,
   checkRequestStatus,
   setPassword,
+  dismissPasswordPrompt,
+  updateProfile,
+  uploadProfileAvatar,
 } from '../controllers/authController.js';
 import { requireAuth } from '../middleware/auth.js';
+import { upload } from '../middleware/upload.js';
 
 const router = Router();
 
@@ -103,6 +107,13 @@ router.get('/me', requireAuth, getMe);
 
 // Set / Update admin account password
 router.post('/set-password', requireAuth, setPassword);
+
+// Dismiss Set Password prompt permanently for this user
+router.post('/dismiss-password-prompt', requireAuth, dismissPasswordPrompt);
+
+// Manage user profile & upload profile avatar
+router.patch('/profile', requireAuth, updateProfile);
+router.post('/profile/avatar', requireAuth, upload.single('avatar'), uploadProfileAvatar);
 
 // Submit new admin access request for live review
 router.post('/request-access', requestAccess);

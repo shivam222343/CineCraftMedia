@@ -17,6 +17,8 @@ const REDIS_KEYS = {
   APPROVED: 'ccm:auth:approved_admins:v1',
   REJECTED: 'ccm:auth:rejected_admins:v1',
   REQUESTS: 'ccm:auth:access_requests:v1',
+  ROLES: 'ccm:auth:user_roles:v1',
+  PROFILES: 'ccm:auth:user_profiles:v1',
 };
 
 const CORE_OWNER_EMAILS = [
@@ -32,19 +34,102 @@ const envAllowed = (process.env.ALLOWED_ADMIN_EMAILS || '')
   .map((e) => e.trim().toLowerCase())
   .filter(Boolean);
 
+const DEFAULT_ADMIN_PASSWORD = process.env.ADMIN_DEFAULT_PASSWORD || 'Admin@12345';
+
 const approvedEmailsSet = new Set([...CORE_OWNER_EMAILS, ...envAllowed]);
 const rejectedEmailsSet = new Set();
+const userRolesMap = new Map();
+const userProfilesMap = new Map();
+const userPasswordStore = new Map();
+
+for (const ownerEmail of CORE_OWNER_EMAILS) {
+  userRolesMap.set(ownerEmail, 'admin');
+}
+for (const envEmail of envAllowed) {
+  userRolesMap.set(envEmail, 'admin');
+}
+
+export const normalizePortalRole = (role) => {
+  if (role === 'admin' || role === 'superadmin') return 'admin';
+  return 'member';
+};
+
+export const setUserPasswordForEmail = (email, password, dontShowAgain = false) => {
+  const clean = String(email || '').toLowerCase().trim();
+  if (!clean || !password) return;
+  userPasswordStore.set(clean, password);
+  const prev = userProfilesMap.get(clean) || {};
+  userProfilesMap.set(clean, {
+    ...prev,
+    email: clean,
+    password,
+    passwordSet: true,
+    ...(dontShowAgain ? { dontShowPasswordPrompt: true } : {}),
+  });
+  saveDiskStore();
+};
+
+export const getUserPasswordInfo = (email) => {
+  const clean = String(email || '').toLowerCase().trim();
+  const prof = userProfilesMap.get(clean);
+  const stored = userPasswordStore.get(clean) || prof?.password || DEFAULT_ADMIN_PASSWORD;
+  const hasCustom = Boolean(userPasswordStore.has(clean) || prof?.passwordSet || prof?.password);
+  return {
+    hasCustomPassword: hasCustom,
+    password: stored,
+    dontShowPasswordPrompt: Boolean(prof?.dontShowPasswordPrompt),
+  };
+};
+
+export const getUserProfileInfo = (email) => {
+  const clean = String(email || '').toLowerCase().trim();
+  const prof = userProfilesMap.get(clean) || {};
+  return {
+    name: prof.name || '',
+    avatar: prof.avatar || '',
+    phone: prof.phone || '',
+    designation: prof.designation || '',
+    passwordSet: Boolean(prof.passwordSet || userPasswordStore.has(clean) || prof.password),
+    dontShowPasswordPrompt: Boolean(prof.dontShowPasswordPrompt),
+  };
+};
+
+export const updateUserProfileForEmail = (email, updates = {}) => {
+  const clean = String(email || '').toLowerCase().trim();
+  if (!clean) return null;
+  const prev = userProfilesMap.get(clean) || { email: clean };
+  const merged = {
+    ...prev,
+    email: clean,
+    ...(typeof updates.name === 'string' && updates.name.trim() ? { name: updates.name.trim() } : {}),
+    ...(typeof updates.avatar === 'string' ? { avatar: updates.avatar } : {}),
+    ...(typeof updates.phone === 'string' ? { phone: updates.phone } : {}),
+    ...(typeof updates.designation === 'string' ? { designation: updates.designation } : {}),
+    ...(typeof updates.dontShowPasswordPrompt === 'boolean'
+      ? { dontShowPasswordPrompt: updates.dontShowPasswordPrompt }
+      : {}),
+    ...(typeof updates.passwordSet === 'boolean' ? { passwordSet: updates.passwordSet } : {}),
+  };
+  userProfilesMap.set(clean, merged);
+  saveDiskStore();
+  return merged;
+};
+
+export const dismissPasswordPromptForEmail = (email) => {
+  return updateUserProfileForEmail(email, { dontShowPasswordPrompt: true });
+};
 
 const getJwtSecret = () =>
   process.env.JWT_SECRET || 'super_secret_jwt_key_cinecraft_2026_change_in_production';
 
-export const signPermanentAdminGrant = (email) => {
+export const signPermanentAdminGrant = (email, role = 'admin') => {
   const cleanEmail = String(email || '').toLowerCase().trim();
   if (!cleanEmail) return null;
+  const resolvedRole = normalizePortalRole(role);
   return jwt.sign(
     {
       email: cleanEmail,
-      role: 'admin',
+      role: resolvedRole,
       permanent: true,
       type: 'permanent_admin_grant',
     },
@@ -53,9 +138,9 @@ export const signPermanentAdminGrant = (email) => {
   );
 };
 
-export const verifyPermanentAdminGrant = (tokenOrList, expectedEmail) => {
+export const extractPermanentGrantRole = (tokenOrList, expectedEmail) => {
   const cleanExpected = String(expectedEmail || '').toLowerCase().trim();
-  if (!cleanExpected || !tokenOrList) return false;
+  if (!cleanExpected || !tokenOrList) return null;
 
   const candidates = Array.isArray(tokenOrList) ? tokenOrList : [tokenOrList];
   for (const raw of candidates) {
@@ -68,13 +153,17 @@ export const verifyPermanentAdminGrant = (tokenOrList, expectedEmail) => {
         decoded.permanent === true &&
         String(decoded.email || '').toLowerCase().trim() === cleanExpected
       ) {
-        return true;
+        return normalizePortalRole(decoded.role || 'admin');
       }
     } catch {
       // Ignore invalid/expired token candidate
     }
   }
-  return false;
+  return null;
+};
+
+export const verifyPermanentAdminGrant = (tokenOrList, expectedEmail) => {
+  return Boolean(extractPermanentGrantRole(tokenOrList, expectedEmail));
 };
 
 const SYSTEM_BOOT_NOTIFICATION = {
@@ -105,6 +194,24 @@ const loadDiskStore = () => {
       }
     }
 
+    if (parsed?.userRoles && typeof parsed.userRoles === 'object') {
+      for (const [em, r] of Object.entries(parsed.userRoles)) {
+        const clean = String(em || '').toLowerCase().trim();
+        if (clean) userRolesMap.set(clean, normalizePortalRole(r));
+      }
+    }
+
+    if (Array.isArray(parsed?.userProfiles)) {
+      for (const prof of parsed.userProfiles) {
+        if (prof?.email) {
+          const clean = String(prof.email).toLowerCase().trim();
+          userProfilesMap.set(clean, { ...prof, email: clean });
+          if (prof.role) userRolesMap.set(clean, normalizePortalRole(prof.role));
+          if (prof.password) userPasswordStore.set(clean, prof.password);
+        }
+      }
+    }
+
     if (Array.isArray(parsed?.rejectedEmails)) {
       for (const email of parsed.rejectedEmails) {
         const clean = String(email || '').toLowerCase().trim();
@@ -119,6 +226,9 @@ const loadDiskStore = () => {
         if (reqItem.status === 'approved') {
           approvedEmailsSet.add(clean);
           rejectedEmailsSet.delete(clean);
+          if (reqItem.assignedRole && !userRolesMap.has(clean)) {
+            userRolesMap.set(clean, normalizePortalRole(reqItem.assignedRole));
+          }
         } else if (reqItem.status === 'rejected' && !CORE_OWNER_EMAILS.includes(clean)) {
           rejectedEmailsSet.add(clean);
         }
@@ -136,10 +246,14 @@ const persistToRedis = async () => {
   if (!client) return;
   try {
     const accessRequestsOnly = notificationsStore.filter((n) => n.type === 'access_request');
+    const rolesObj = Object.fromEntries(userRolesMap.entries());
+    const profilesArr = Array.from(userProfilesMap.values());
     await Promise.all([
       client.set(REDIS_KEYS.APPROVED, JSON.stringify(Array.from(approvedEmailsSet))),
       client.set(REDIS_KEYS.REJECTED, JSON.stringify(Array.from(rejectedEmailsSet))),
       client.set(REDIS_KEYS.REQUESTS, JSON.stringify(accessRequestsOnly)),
+      client.set(REDIS_KEYS.ROLES, JSON.stringify(rolesObj)),
+      client.set(REDIS_KEYS.PROFILES, JSON.stringify(profilesArr)),
     ]);
   } catch (err) {
     console.warn('[Notification Store] Redis persist warning:', err.message);
@@ -151,10 +265,12 @@ const loadFromRedis = async () => {
   const client = getRedisClient();
   if (!client) return;
   try {
-    const [rawApproved, rawRejected, rawReqs] = await Promise.all([
+    const [rawApproved, rawRejected, rawReqs, rawRoles, rawProfiles] = await Promise.all([
       client.get(REDIS_KEYS.APPROVED),
       client.get(REDIS_KEYS.REJECTED),
       client.get(REDIS_KEYS.REQUESTS),
+      client.get(REDIS_KEYS.ROLES),
+      client.get(REDIS_KEYS.PROFILES),
     ]);
 
     if (rawApproved) {
@@ -163,6 +279,29 @@ const loadFromRedis = async () => {
         for (const em of arr) {
           const clean = String(em || '').toLowerCase().trim();
           if (clean) approvedEmailsSet.add(clean);
+        }
+      }
+    }
+
+    if (rawRoles) {
+      const parsedRoles = JSON.parse(rawRoles);
+      if (parsedRoles && typeof parsedRoles === 'object') {
+        for (const [em, r] of Object.entries(parsedRoles)) {
+          const clean = String(em || '').toLowerCase().trim();
+          if (clean) userRolesMap.set(clean, normalizePortalRole(r));
+        }
+      }
+    }
+
+    if (rawProfiles) {
+      const arrProf = JSON.parse(rawProfiles);
+      if (Array.isArray(arrProf)) {
+        for (const prof of arrProf) {
+          if (prof?.email) {
+            const clean = String(prof.email).toLowerCase().trim();
+            userProfilesMap.set(clean, { ...prof, email: clean });
+            if (prof.password) userPasswordStore.set(clean, prof.password);
+          }
         }
       }
     }
@@ -216,6 +355,11 @@ const saveDiskStore = () => {
     const payload = {
       approvedEmails: Array.from(approvedEmailsSet),
       rejectedEmails: Array.from(rejectedEmailsSet),
+      userRoles: Object.fromEntries(userRolesMap.entries()),
+      userProfiles: Array.from(userProfilesMap.values()).map((p) => ({
+        ...p,
+        password: userPasswordStore.get(p.email) || p.password || '',
+      })),
       requests: accessRequestsOnly,
       updatedAt: new Date().toISOString(),
     };
@@ -262,13 +406,27 @@ export const syncApprovedAdminsFromDb = async () => {
   await loadFromRedis();
   if (!getIsMongoConnected()) return;
   try {
-    const [dbAdmins, dbRequests] = await Promise.all([
-      User.find({ role: { $in: ['admin', 'superadmin'] }, isActive: { $ne: false } }).select('email').lean(),
+    const [dbUsers, dbRequests] = await Promise.all([
+      User.find({ isActive: { $ne: false } }).select('email name role avatar passwordSet lastLogin').lean(),
       AccessRequest.find().sort({ createdAt: -1 }).lean(),
     ]);
 
-    for (const adm of dbAdmins) {
-      if (adm?.email) approvedEmailsSet.add(adm.email.toLowerCase().trim());
+    for (const usr of dbUsers) {
+      if (usr?.email) {
+        const clean = usr.email.toLowerCase().trim();
+        approvedEmailsSet.add(clean);
+        rejectedEmailsSet.delete(clean);
+        userRolesMap.set(clean, normalizePortalRole(usr.role));
+        userProfilesMap.set(clean, {
+          email: clean,
+          name: usr.name || clean.split('@')[0].toUpperCase(),
+          role: normalizePortalRole(usr.role),
+          isActive: true,
+          avatar: usr.avatar || '',
+          passwordSet: Boolean(usr.passwordSet),
+          lastLogin: usr.lastLogin,
+        });
+      }
     }
 
     const memoryRequests = notificationsStore.filter((n) => n.type === 'access_request');
@@ -325,6 +483,37 @@ export const isEmailApproved = (email) => {
   return approvedEmailsSet.has(email.toLowerCase().trim());
 };
 
+export const getUserRoleAsync = async (email, permanentGrantTokens = []) => {
+  const cleanEmail = String(email || '').toLowerCase().trim();
+  if (!cleanEmail) return 'member';
+
+  if (getIsMongoConnected()) {
+    try {
+      const dbUser = await User.findOne({ email: cleanEmail }).select('role isActive').lean();
+      if (dbUser && dbUser.isActive !== false && dbUser.role) {
+        const norm = normalizePortalRole(dbUser.role);
+        userRolesMap.set(cleanEmail, norm);
+        return norm;
+      }
+    } catch {}
+  }
+
+  if (userRolesMap.has(cleanEmail)) {
+    return normalizePortalRole(userRolesMap.get(cleanEmail));
+  }
+
+  const grantRole = extractPermanentGrantRole(permanentGrantTokens, cleanEmail);
+  if (grantRole) {
+    userRolesMap.set(cleanEmail, grantRole);
+    return grantRole;
+  }
+
+  if (CORE_OWNER_EMAILS.includes(cleanEmail) || envAllowed.includes(cleanEmail)) {
+    return 'admin';
+  }
+  return 'member';
+};
+
 export const isEmailApprovedAsync = async (email, permanentGrantTokens = []) => {
   if (!email) return false;
   const cleanEmail = email.toLowerCase().trim();
@@ -343,8 +532,10 @@ export const isEmailApprovedAsync = async (email, permanentGrantTokens = []) => 
         if (dbUser.isActive === false) {
           explicitlyRevoked = true;
           rejectedEmailsSet.add(cleanEmail);
-        } else if (dbUser.role === 'admin' || dbUser.role === 'superadmin') {
+        } else if (['admin', 'superadmin', 'member', 'editor'].includes(dbUser.role)) {
+          const normRole = normalizePortalRole(dbUser.role);
           approvedEmailsSet.add(cleanEmail);
+          userRolesMap.set(cleanEmail, normRole);
           rejectedEmailsSet.delete(cleanEmail);
           saveDiskStore();
           return true;
@@ -353,7 +544,9 @@ export const isEmailApprovedAsync = async (email, permanentGrantTokens = []) => 
 
       const dbReq = await AccessRequest.findOne({ email: cleanEmail }).lean();
       if (dbReq?.status === 'approved') {
+        const assignedRole = normalizePortalRole(dbReq.assignedRole || 'member');
         approvedEmailsSet.add(cleanEmail);
+        userRolesMap.set(cleanEmail, assignedRole);
         rejectedEmailsSet.delete(cleanEmail);
         await User.findOneAndUpdate(
           { email: cleanEmail },
@@ -362,7 +555,7 @@ export const isEmailApprovedAsync = async (email, permanentGrantTokens = []) => 
               email: cleanEmail,
               name: dbReq.name || cleanEmail.split('@')[0].toUpperCase(),
               avatar: dbReq.avatar || '',
-              role: 'admin',
+              role: assignedRole,
               isActive: true,
             },
           },
@@ -379,9 +572,11 @@ export const isEmailApprovedAsync = async (email, permanentGrantTokens = []) => 
     }
   }
 
-  // Fallback for stateless server restarts (e.g. Render sleep): verify signed permanent admin grant
-  if (!explicitlyRevoked && verifyPermanentAdminGrant(permanentGrantTokens, cleanEmail)) {
+  // Fallback for stateless server restarts (e.g. Render sleep): verify signed permanent grant
+  const grantRole = !explicitlyRevoked ? extractPermanentGrantRole(permanentGrantTokens, cleanEmail) : null;
+  if (grantRole) {
     approvedEmailsSet.add(cleanEmail);
+    if (!userRolesMap.has(cleanEmail)) userRolesMap.set(cleanEmail, grantRole);
     rejectedEmailsSet.delete(cleanEmail);
     if (getIsMongoConnected()) {
       User.findOneAndUpdate(
@@ -390,7 +585,7 @@ export const isEmailApprovedAsync = async (email, permanentGrantTokens = []) => 
           $set: {
             email: cleanEmail,
             name: cleanEmail.split('@')[0].toUpperCase(),
-            role: 'admin',
+            role: userRolesMap.get(cleanEmail) || grantRole,
             isActive: true,
           },
         },
@@ -403,6 +598,7 @@ export const isEmailApprovedAsync = async (email, permanentGrantTokens = []) => 
             requestId: `req-restored-${Date.now()}`,
             email: cleanEmail,
             status: 'approved',
+            assignedRole: userRolesMap.get(cleanEmail) || grantRole,
             read: true,
             approvedAt: new Date(),
           },
@@ -515,9 +711,10 @@ export const createAccessRequest = async ({ email, name, avatar, source = 'login
   };
 };
 
-export const approveAdminRequest = async (idOrEmail, approverEmail = '') => {
+export const approveAdminRequest = async (idOrEmail, approverEmail = '', targetRole = 'member') => {
   const rawTarget = String(idOrEmail || '').trim();
   const cleanTarget = rawTarget.toLowerCase();
+  const assignedRole = normalizePortalRole(targetRole);
 
   let dbReq = null;
   if (getIsMongoConnected()) {
@@ -540,6 +737,15 @@ export const approveAdminRequest = async (idOrEmail, approverEmail = '') => {
   // Permanently approve in memory + Redis + disk fallback
   approvedEmailsSet.add(targetEmail);
   rejectedEmailsSet.delete(targetEmail);
+  userRolesMap.set(targetEmail, assignedRole);
+  userProfilesMap.set(targetEmail, {
+    ...(userProfilesMap.get(targetEmail) || {}),
+    email: targetEmail,
+    name: targetName,
+    role: assignedRole,
+    isActive: true,
+    avatar: targetAvatar,
+  });
 
   const approvedAt = new Date();
   if (getIsMongoConnected()) {
@@ -553,6 +759,7 @@ export const approveAdminRequest = async (idOrEmail, approverEmail = '') => {
             name: targetName,
             avatar: targetAvatar,
             status: 'approved',
+            assignedRole,
             read: true,
             approvedBy: approverEmail || 'admin',
             approvedAt,
@@ -575,7 +782,7 @@ export const approveAdminRequest = async (idOrEmail, approverEmail = '') => {
             email: targetEmail,
             name: targetName,
             avatar: targetAvatar,
-            role: 'admin',
+            role: assignedRole,
             isActive: true,
             lastLogin: approvedAt,
           },
@@ -593,27 +800,28 @@ export const approveAdminRequest = async (idOrEmail, approverEmail = '') => {
   upsertMemoryNotification({
     id: dbReq?.requestId || reqItem?.id || `req-${Date.now()}`,
     type: 'access_request',
-    title: 'New Admin Access Request',
-    message: `${targetName} is requesting admin dashboard access.`,
+    title: 'New Portal Access Request',
+    message: `${targetName} is requesting portal access (${assignedRole}).`,
     email: targetEmail,
     name: targetName,
     avatar: targetAvatar,
     source: dbReq?.source || reqItem?.source || 'portal_request',
     status: 'approved',
+    assignedRole,
     read: true,
     createdAt: (dbReq?.createdAt ? new Date(dbReq.createdAt) : reqItem?.createdAt ? new Date(reqItem.createdAt) : approvedAt).toISOString(),
     approvedAt: approvedAt.toISOString(),
   });
 
-  // Generate valid session token + 10-year permanent admin grant for approved admin
+  // Generate valid session token + 10-year permanent grant preserving assigned role
   const jwtSecret = getJwtSecret();
   const approvedUser = {
     id: persistedUser?._id?.toString() || `user-${targetEmail}`,
     email: targetEmail,
     name: persistedUser?.name || targetName,
-    role: persistedUser?.role || 'admin',
+    role: assignedRole,
     avatar: persistedUser?.avatar || targetAvatar,
-    passwordSet: Boolean(persistedUser?.passwordSet),
+    passwordSet: Boolean(persistedUser?.passwordSet || userPasswordStore.has(targetEmail)),
   };
 
   const token = jwt.sign(
@@ -627,7 +835,7 @@ export const approveAdminRequest = async (idOrEmail, approverEmail = '') => {
     { expiresIn: '7d' }
   );
 
-  const permanentGrantToken = signPermanentAdminGrant(targetEmail);
+  const permanentGrantToken = signPermanentAdminGrant(targetEmail, assignedRole);
 
   // Notify candidate client and active admins in real time via WebSocket
   notifyRequestStatusChanged({
@@ -636,15 +844,182 @@ export const approveAdminRequest = async (idOrEmail, approverEmail = '') => {
     token,
     permanentGrantToken,
     user: approvedUser,
-    message: 'Access approved by administrator. Your admin role is permanently enabled.',
+    message: `Access approved by administrator as ${assignedRole}. Your portal role is permanently saved.`,
   });
 
   return {
     success: true,
     email: targetEmail,
+    role: assignedRole,
     permanentGrantToken,
-    message: `Access approved for ${targetEmail}. User is now permanently authorized as admin.`,
+    message: `Access approved for ${targetEmail} as ${assignedRole}.`,
   };
+};
+
+export const listPortalUsersAsync = async () => {
+  await syncApprovedAdminsFromDb();
+  const usersByEmail = new Map();
+
+  for (const em of approvedEmailsSet) {
+    if (!em || rejectedEmailsSet.has(em)) continue;
+    const prof = userProfilesMap.get(em) || {};
+    usersByEmail.set(em, {
+      id: `user-${em}`,
+      email: em,
+      name: prof.name || em.split('@')[0].toUpperCase(),
+      role: normalizePortalRole(userRolesMap.get(em) || prof.role || (CORE_OWNER_EMAILS.includes(em) ? 'admin' : 'member')),
+      isActive: prof.isActive !== false,
+      passwordSet: Boolean(prof.passwordSet || userPasswordStore.has(em)),
+      isOwner: CORE_OWNER_EMAILS.includes(em),
+      avatar: prof.avatar || '',
+      lastLogin: prof.lastLogin || '',
+    });
+  }
+
+  if (getIsMongoConnected()) {
+    try {
+      const dbUsers = await User.find().sort({ createdAt: -1 }).lean();
+      for (const u of dbUsers) {
+        if (!u?.email) continue;
+        const clean = u.email.toLowerCase().trim();
+        usersByEmail.set(clean, {
+          id: u._id?.toString() || `user-${clean}`,
+          email: clean,
+          name: u.name || clean.split('@')[0].toUpperCase(),
+          role: normalizePortalRole(u.role),
+          isActive: u.isActive !== false,
+          passwordSet: Boolean(u.passwordSet),
+          isOwner: CORE_OWNER_EMAILS.includes(clean),
+          avatar: u.avatar || '',
+          lastLogin: u.lastLogin ? new Date(u.lastLogin).toISOString() : '',
+        });
+      }
+    } catch {}
+  }
+
+  return Array.from(usersByEmail.values()).sort((a, b) => {
+    if (a.role !== b.role) return a.role === 'admin' ? -1 : 1;
+    return a.email.localeCompare(b.email);
+  });
+};
+
+export const createOrUpdatePortalUserAsync = async ({
+  email,
+  name,
+  role = 'member',
+  password,
+  isActive = true,
+}) => {
+  const cleanEmail = String(email || '').toLowerCase().trim();
+  if (!cleanEmail) {
+    throw new Error('Valid email is required.');
+  }
+  const normalizedRole = normalizePortalRole(role);
+  const displayName = (name || '').trim() || cleanEmail.split('@')[0].toUpperCase();
+
+  if (isActive === false && CORE_OWNER_EMAILS.includes(cleanEmail)) {
+    throw new Error('Core studio owner account cannot be deactivated.');
+  }
+
+  if (password && String(password).length >= 6) {
+    setUserPasswordForEmail(cleanEmail, String(password));
+  }
+
+  if (isActive !== false) {
+    approvedEmailsSet.add(cleanEmail);
+    rejectedEmailsSet.delete(cleanEmail);
+  } else {
+    approvedEmailsSet.delete(cleanEmail);
+    rejectedEmailsSet.add(cleanEmail);
+  }
+  userRolesMap.set(cleanEmail, normalizedRole);
+
+  const existingProf = userProfilesMap.get(cleanEmail) || {};
+  userProfilesMap.set(cleanEmail, {
+    ...existingProf,
+    email: cleanEmail,
+    name: displayName,
+    role: normalizedRole,
+    isActive: isActive !== false,
+    passwordSet: Boolean(password || existingProf.passwordSet || userPasswordStore.has(cleanEmail)),
+  });
+
+  if (getIsMongoConnected()) {
+    try {
+      await User.findOneAndUpdate(
+        { email: cleanEmail },
+        {
+          $set: {
+            email: cleanEmail,
+            name: displayName,
+            role: normalizedRole,
+            isActive: isActive !== false,
+            ...(password && String(password).length >= 6 ? { password: String(password), passwordSet: true } : {}),
+          },
+        },
+        { upsert: true, new: true }
+      );
+      await AccessRequest.findOneAndUpdate(
+        { email: cleanEmail },
+        {
+          $set: {
+            requestId: `req-direct-${Date.now()}`,
+            email: cleanEmail,
+            name: displayName,
+            status: isActive !== false ? 'approved' : 'rejected',
+            assignedRole: normalizedRole,
+            read: true,
+            approvedAt: new Date(),
+          },
+        },
+        { upsert: true }
+      );
+    } catch (err) {
+      console.warn('[PortalUser DB upsert error]:', err.message);
+    }
+  }
+
+  saveDiskStore();
+  return {
+    id: `user-${cleanEmail}`,
+    email: cleanEmail,
+    name: displayName,
+    role: normalizedRole,
+    isActive: isActive !== false,
+    passwordSet: Boolean(password || existingProf.passwordSet || userPasswordStore.has(cleanEmail)),
+    isOwner: CORE_OWNER_EMAILS.includes(cleanEmail),
+  };
+};
+
+export const updatePortalUserRoleAsync = async ({ email, role, isActive, actorEmail }) => {
+  const cleanEmail = String(email || '').toLowerCase().trim();
+  if (!cleanEmail) throw new Error('Target email is required.');
+
+  const allUsers = await listPortalUsersAsync();
+  const target = allUsers.find((u) => u.email === cleanEmail);
+  const nextRole = role ? normalizePortalRole(role) : (target?.role || 'member');
+  const nextActive = typeof isActive === 'boolean' ? isActive : (target ? target.isActive : true);
+
+  if (CORE_OWNER_EMAILS.includes(cleanEmail) && (nextRole !== 'admin' || !nextActive)) {
+    throw new Error('Core studio owner accounts must remain active administrators.');
+  }
+
+  const activeAdminsAfter = allUsers.filter((u) =>
+    u.email === cleanEmail ? nextRole === 'admin' && nextActive : u.role === 'admin' && u.isActive
+  );
+  if (activeAdminsAfter.length === 0) {
+    throw new Error('Cannot remove the last active Administrator from the portal.');
+  }
+  if (actorEmail && cleanEmail === actorEmail.toLowerCase().trim() && !nextActive) {
+    throw new Error('You cannot deactivate your own active session account.');
+  }
+
+  return createOrUpdatePortalUserAsync({
+    email: cleanEmail,
+    name: target?.name || cleanEmail.split('@')[0].toUpperCase(),
+    role: nextRole,
+    isActive: nextActive,
+  });
 };
 
 export const rejectAdminRequest = async (idOrEmail) => {

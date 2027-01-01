@@ -46,6 +46,7 @@ export interface HrEmployee {
   shiftId: string;
   shiftName: string;
   avatarColor: string;
+  avatarUrl?: string;
   bankDetails: {
     bankName: string;
     accountNumber: string;
@@ -316,15 +317,39 @@ export interface HrTicket {
   resolutionNote: string;
 }
 
+export interface HrFeedImage {
+  id: string;
+  title: string;
+  url: string;
+  category?: string;
+  isDefault?: boolean;
+  addedBy?: string;
+  createdAt?: string;
+}
+
+export interface HrBadge {
+  id: string;
+  title: string;
+  url: string;
+  addedBy?: string;
+  isDefault?: boolean;
+  createdAt?: string;
+}
+
 export interface HrAnnouncement {
   id: string;
   type: 'announcement' | 'kudos' | 'poll';
   title: string;
   content: string;
   authorName: string;
+  authorEmail?: string;
+  authorAvatar?: string;
   authorRole: string;
   targetEmployeeName: string;
   badge: string;
+  badgeImageUrl?: string;
+  imageUrl?: string;
+  featured?: boolean;
   pinned: boolean;
   likes: number;
   createdAt?: string;
@@ -379,6 +404,8 @@ export interface HrmsStoreSnapshot {
   assets: HrAsset[];
   tickets: HrTicket[];
   announcements: HrAnnouncement[];
+  feedImages?: HrFeedImage[];
+  badges?: HrBadge[];
   meetings: HrMeeting[];
   policies: HrPolicy[];
 }

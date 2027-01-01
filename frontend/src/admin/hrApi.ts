@@ -18,7 +18,59 @@ import type {
   HrAnnouncement,
   HrMeeting,
   HrPolicy,
+  HrFeedImage,
+  HrBadge,
 } from './hrTypes';
+
+declare const __STATIC_BADGE_URLS__: string[];
+
+const getStaticFolderBadges = (): HrBadge[] => {
+  try {
+    const urls = typeof __STATIC_BADGE_URLS__ !== 'undefined' && Array.isArray(__STATIC_BADGE_URLS__)
+      ? __STATIC_BADGE_URLS__
+      : ['/media/vectorImages/badges/CraftExcellence.png'];
+    return urls.map((url, idx) => {
+      const fileName = url.split('/').pop() || `Badge ${idx + 1}`;
+      const cleanTitle = fileName
+        .replace(/\.[^.]+$/, '')
+        .replace(/([a-z])([A-Z])/g, '$1 $2')
+        .replace(/[_-]+/g, ' ')
+        .trim();
+      return {
+        id: `static-badge-${fileName.toLowerCase()}`,
+        title: cleanTitle || 'Studio Badge',
+        url,
+        addedBy: 'Studio Assets',
+        isDefault: true,
+      };
+    });
+  } catch {
+    return [
+      {
+        id: 'badge-craft-excellence',
+        title: 'Craft Excellence',
+        url: '/media/vectorImages/badges/CraftExcellence.png',
+        addedBy: 'Admin',
+        isDefault: true,
+      },
+    ];
+  }
+};
+
+const mergeBadgeLists = (remoteBadges?: HrBadge[], fallbackBadges?: HrBadge[]): HrBadge[] => {
+  const staticList = getStaticFolderBadges();
+  const byUrl = new Map<string, HrBadge>();
+  for (const b of staticList) {
+    if (b?.url) byUrl.set(b.url, b);
+  }
+  for (const b of fallbackBadges || []) {
+    if (b?.url && !byUrl.has(b.url)) byUrl.set(b.url, b);
+  }
+  for (const b of remoteBadges || []) {
+    if (b?.url) byUrl.set(b.url, b);
+  }
+  return Array.from(byUrl.values());
+};
 
 const HR_LOCAL_KEY = 'ccm_hrone_enterprise_store_v1';
 
@@ -28,11 +80,21 @@ const loadLocalSnapshot = (): HrmsStoreSnapshot => {
     if (raw) {
       const parsed = JSON.parse(raw);
       if (parsed && Array.isArray(parsed.employees)) {
-        return { ...INITIAL_HR_SNAPSHOT, ...parsed };
+        return {
+          ...INITIAL_HR_SNAPSHOT,
+          ...parsed,
+          feedImages:
+            Array.isArray(parsed.feedImages) && parsed.feedImages.length > 0
+              ? parsed.feedImages
+              : INITIAL_HR_SNAPSHOT.feedImages,
+          badges: mergeBadgeLists(parsed.badges, INITIAL_HR_SNAPSHOT.badges),
+        };
       }
     }
   } catch {}
-  return JSON.parse(JSON.stringify(INITIAL_HR_SNAPSHOT));
+  const fresh = JSON.parse(JSON.stringify(INITIAL_HR_SNAPSHOT));
+  fresh.badges = mergeBadgeLists(fresh.badges);
+  return fresh;
 };
 
 let hrCache: HrmsStoreSnapshot = loadLocalSnapshot();
@@ -86,8 +148,17 @@ export const hrApi = {
   async getOverview(): Promise<{ snapshot: HrmsStoreSnapshot; isLive: boolean }> {
     const res = await hrRequest<HrmsStoreSnapshot>('/overview');
     if (res.ok && res.data && Array.isArray(res.data.employees)) {
-      saveLocalSnapshot(res.data);
-      return { snapshot: res.data, isLive: true };
+      const merged: HrmsStoreSnapshot = {
+        ...INITIAL_HR_SNAPSHOT,
+        ...res.data,
+        feedImages:
+          Array.isArray(res.data.feedImages) && res.data.feedImages.length > 0
+            ? res.data.feedImages
+            : hrCache.feedImages || INITIAL_HR_SNAPSHOT.feedImages,
+        badges: mergeBadgeLists(res.data.badges, hrCache.badges || INITIAL_HR_SNAPSHOT.badges),
+      };
+      saveLocalSnapshot(merged);
+      return { snapshot: merged, isLive: true };
     }
     return { snapshot: hrCache, isLive: false };
   },
@@ -718,15 +789,151 @@ export const hrApi = {
       title: payload.title || '',
       content: payload.content || '',
       authorName: payload.authorName || 'HR Admin',
+      authorEmail: payload.authorEmail || '',
+      authorAvatar: payload.authorAvatar || '',
       authorRole: payload.authorRole || 'Administration',
       targetEmployeeName: payload.targetEmployeeName || '',
       badge: payload.badge || (payload.type === 'kudos' ? 'Team Kudos' : 'Announcement'),
+      badgeImageUrl: payload.badgeImageUrl || '',
       pinned: Boolean(payload.pinned),
       likes: 1,
       pollOptions: payload.pollOptions || [],
+      imageUrl: payload.imageUrl || '',
+      featured: Boolean(payload.featured),
     };
     saveLocalSnapshot({ ...hrCache, announcements: [created, ...hrCache.announcements] });
     return created;
+  },
+
+  async addFeedImage(payload: { title: string; url: string; category?: string }): Promise<HrFeedImage> {
+    const res = await hrRequest<HrFeedImage>('/feed-images', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    const created: HrFeedImage = res.data || {
+      id: `fimg-${Date.now()}`,
+      title: payload.title.trim() || 'Studio Art',
+      url: payload.url.trim(),
+      category: payload.category || 'Featured Art',
+      isDefault: false,
+    };
+    const nextImages = [created, ...(hrCache.feedImages || [])];
+    saveLocalSnapshot({ ...hrCache, feedImages: nextImages });
+    return created;
+  },
+
+  async uploadFeedImage(
+    file: File,
+    title?: string
+  ): Promise<{ ok: boolean; data?: HrFeedImage; message?: string }> {
+    const token = getStoredToken();
+    try {
+      const formData = new FormData();
+      formData.append('image', file);
+      if (title) formData.append('title', title);
+      const res = await fetch(`${API_BASE}/admin/hr/feed-images/upload`, {
+        method: 'POST',
+        headers: {
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        credentials: 'include',
+        body: formData,
+      });
+      const json = await res.json().catch(() => ({}));
+      if (res.ok && json.success && json.data) {
+        const nextImages = [json.data, ...(hrCache.feedImages || [])];
+        saveLocalSnapshot({ ...hrCache, feedImages: nextImages });
+        return { ok: true, data: json.data };
+      }
+      return { ok: false, message: json.message || 'Upload failed' };
+    } catch (err: any) {
+      return { ok: false, message: err?.message || 'Upload failed' };
+    }
+  },
+
+  async deleteFeedImage(id: string): Promise<void> {
+    await hrRequest(`/feed-images/${id}`, { method: 'DELETE' });
+    saveLocalSnapshot({
+      ...hrCache,
+      feedImages: (hrCache.feedImages || []).filter((img) => img.id !== id),
+    });
+  },
+
+  async addBadge(payload: { title: string; url: string }): Promise<HrBadge> {
+    const res = await hrRequest<HrBadge>('/badges', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    const created: HrBadge = res.data || {
+      id: `badge-${Date.now()}`,
+      title: payload.title.trim() || 'Studio Badge',
+      url: payload.url.trim(),
+      isDefault: false,
+    };
+    const nextBadges = mergeBadgeLists([created], hrCache.badges);
+    saveLocalSnapshot({ ...hrCache, badges: nextBadges });
+    return created;
+  },
+
+  async uploadBadge(
+    file: File,
+    title?: string
+  ): Promise<{ ok: boolean; data?: HrBadge; message?: string }> {
+    const token = getStoredToken();
+    const cleanTitle = (title || file.name.replace(/\.[^.]+$/, '') || 'Studio Badge').trim();
+    try {
+      const formData = new FormData();
+      formData.append('badge', file);
+      formData.append('title', cleanTitle);
+      const res = await fetch(`${API_BASE}/admin/hr/badges/upload`, {
+        method: 'POST',
+        headers: {
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        credentials: 'include',
+        body: formData,
+      });
+      const json = await res.json().catch(() => ({}));
+      if (res.ok && json.success && json.data) {
+        const nextBadges = mergeBadgeLists([json.data], hrCache.badges);
+        saveLocalSnapshot({ ...hrCache, badges: nextBadges });
+        return { ok: true, data: json.data };
+      }
+      if (res.status >= 400 && res.status < 500) {
+        return { ok: false, message: json.message || 'Badge upload denied' };
+      }
+    } catch {
+      // Fallback to local data URL when backend is unreachable
+    }
+
+    try {
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || ''));
+        reader.onerror = () => reject(new Error('Failed to read image file'));
+        reader.readAsDataURL(file);
+      });
+      const localBadge: HrBadge = {
+        id: `badge-local-${Date.now()}`,
+        title: cleanTitle,
+        url: dataUrl,
+        addedBy: 'Admin',
+        isDefault: false,
+      };
+      const nextBadges = mergeBadgeLists([localBadge], hrCache.badges);
+      saveLocalSnapshot({ ...hrCache, badges: nextBadges });
+      return { ok: true, data: localBadge };
+    } catch (err: any) {
+      return { ok: false, message: err?.message || 'Badge upload failed' };
+    }
+  },
+
+  async deleteBadge(id: string): Promise<void> {
+    await hrRequest(`/badges/${id}`, { method: 'DELETE' });
+    saveLocalSnapshot({
+      ...hrCache,
+      badges: (hrCache.badges || []).filter((b) => b.id !== id),
+    });
   },
 
   async interactAnnouncement(id: string, action: 'like' | 'vote', optionId?: string): Promise<void> {

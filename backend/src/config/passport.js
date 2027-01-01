@@ -2,7 +2,7 @@ import passport from 'passport';
 import { Strategy as GoogleStrategy } from 'passport-google-oauth20';
 import { User } from '../models/User.js';
 import { getIsMongoConnected } from './db.js';
-import { isEmailApprovedAsync, createAccessRequest } from '../services/notificationService.js';
+import { isEmailApprovedAsync, getUserRoleAsync, createAccessRequest } from '../services/notificationService.js';
 
 const extractOAuthGrantsFromReq = (req) => {
   const grants = [];
@@ -47,8 +47,9 @@ export const configurePassport = () => {
             return done(null, false, { message: 'No email found in Google profile.' });
           }
 
+          const grantCandidates = extractOAuthGrantsFromReq(req);
           // Check durable approval across DB Users, AccessRequests, Redis, disk fallback, whitelist, and permanent grant proofs
-          const approved = await isEmailApprovedAsync(email, extractOAuthGrantsFromReq(req));
+          const approved = await isEmailApprovedAsync(email, grantCandidates);
           if (!approved) {
             // Register persistent access request for existing admins to review & approve
             await createAccessRequest({
@@ -65,6 +66,7 @@ export const configurePassport = () => {
             });
           }
 
+          const resolvedRole = await getUserRoleAsync(email, grantCandidates);
           let user = null;
 
           // Attempt DB operation only if MongoDB is connected and ready
@@ -77,19 +79,21 @@ export const configurePassport = () => {
 
               if (user) {
                 user.googleId = profile.id;
-                user.name = profile.displayName || user.name;
-                user.avatar = profile.photos?.[0]?.value || user.avatar;
+                user.name = user.name || profile.displayName;
+                if (!user.avatar && profile.photos?.[0]?.value) {
+                  user.avatar = profile.photos[0].value;
+                }
                 user.lastLogin = new Date();
-                user.role = user.role === 'superadmin' ? 'superadmin' : 'admin';
+                user.role = user.role === 'superadmin' ? 'superadmin' : resolvedRole;
                 user.isActive = true;
                 await user.save();
               } else {
                 user = await User.create({
                   googleId: profile.id,
                   email,
-                  name: profile.displayName || 'Admin User',
+                  name: profile.displayName || 'Portal User',
                   avatar: profile.photos?.[0]?.value || '',
-                  role: 'admin',
+                  role: resolvedRole,
                   isActive: true,
                   lastLogin: new Date(),
                 });
@@ -108,7 +112,7 @@ export const configurePassport = () => {
               email,
               name: profile.displayName || email.split('@')[0],
               avatar: profile.photos?.[0]?.value || '',
-              role: 'admin',
+              role: resolvedRole,
               lastLogin: new Date(),
             };
           }

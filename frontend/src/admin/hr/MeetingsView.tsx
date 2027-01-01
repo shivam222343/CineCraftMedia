@@ -1,13 +1,17 @@
 import React, { useState } from 'react';
+import type { AdminUser } from '../types';
 import type { HrmsStoreSnapshot, HrMeeting } from '../hrTypes';
 import { hrApi } from '../hrApi';
+import { EmptyResultState, OpenMoji } from './AdminVectors';
 
 interface MeetingsViewProps {
   hrData: HrmsStoreSnapshot;
+  isAdmin?: boolean;
+  currentUser?: AdminUser | null;
   onRefreshHr: () => Promise<void>;
 }
 
-export const MeetingsView: React.FC<MeetingsViewProps> = ({ hrData, onRefreshHr }) => {
+export const MeetingsView: React.FC<MeetingsViewProps> = ({ hrData, isAdmin = true, onRefreshHr }) => {
   const [filterType, setFilterType] = useState('All');
   const [showModal, setShowModal] = useState(false);
   const [form, setForm] = useState({
@@ -25,7 +29,7 @@ export const MeetingsView: React.FC<MeetingsViewProps> = ({ hrData, onRefreshHr 
 
   const notify = (msg: string) => {
     setToast(msg);
-    setTimeout(() => setToast(null), 3200);
+    setTimeout(() => setToast(null), 1800);
   };
 
   const filtered = hrData.meetings.filter((m) => filterType === 'All' || m.type === filterType);
@@ -83,7 +87,12 @@ export const MeetingsView: React.FC<MeetingsViewProps> = ({ hrData, onRefreshHr 
       </div>
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(360px, 1fr))', gap: '20px' }}>
-        {filtered.map((mtg) => (
+        {filtered.length === 0 ? (
+          <div className="adm-card" style={{ padding: '24px', gridColumn: '1 / -1' }}>
+            <EmptyResultState compact title="No meetings scheduled" subtitle="Try selecting a different meeting type filter." />
+          </div>
+        ) : (
+          filtered.map((mtg) => (
           <div key={mtg.id} className="adm-card" style={{ padding: '20px', marginBottom: 0 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
               <span className="hr-kpi-pill blue">{mtg.type}</span>
@@ -98,8 +107,9 @@ export const MeetingsView: React.FC<MeetingsViewProps> = ({ hrData, onRefreshHr 
 
             <h3 style={{ margin: '0 0 8px', fontSize: '16px' }}>{mtg.title}</h3>
 
-            <div style={{ fontSize: '12.5px', color: 'var(--adm-primary)', fontWeight: 700, marginBottom: '10px' }}>
-              📅 {mtg.date} • {mtg.startTime} - {mtg.endTime}
+            <div style={{ fontSize: '12.5px', color: 'var(--adm-primary)', fontWeight: 700, marginBottom: '10px', display: 'flex', alignItems: 'center', gap: '6px' }}>
+              <OpenMoji hex="1F4C5" size={15} />
+              <span>{mtg.date} • {mtg.startTime} - {mtg.endTime}</span>
             </div>
 
             <div style={{ fontSize: '12.5px', color: 'var(--adm-text-muted)', display: 'flex', flexDirection: 'column', gap: '4px', marginBottom: '14px' }}>
@@ -109,7 +119,7 @@ export const MeetingsView: React.FC<MeetingsViewProps> = ({ hrData, onRefreshHr 
               {mtg.agenda && <span style={{ marginTop: '4px', fontStyle: 'italic' }}>"{mtg.agenda}"</span>}
             </div>
 
-            {mtg.status === 'Scheduled' && (
+            {mtg.status === 'Scheduled' && isAdmin && (
               <div style={{ display: 'flex', gap: '8px' }}>
                 <button
                   className="adm-btn-approve"
@@ -136,7 +146,8 @@ export const MeetingsView: React.FC<MeetingsViewProps> = ({ hrData, onRefreshHr 
               </div>
             )}
           </div>
-        ))}
+        ))
+        )}
       </div>
 
       {showModal && (

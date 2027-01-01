@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 import { getIsMongoConnected } from '../config/db.js';
 import { INITIAL_HR_DATA } from '../services/hrmsSeed.js';
+import { getUserProfileInfo } from '../services/notificationService.js';
 import {
   HrEmployee,
   HrAttendance,
@@ -19,11 +20,107 @@ import {
   HrAnnouncement,
   HrMeeting,
   HrPolicy,
+  HrFeedImage,
+  HrBadge,
 } from '../models/HrmsModels.js';
 
 // Deep clone in-memory store for failover / instant responsiveness
 const memoryHr = JSON.parse(JSON.stringify(INITIAL_HR_DATA));
 let seedChecked = false;
+let feedImagesSeedChecked = false;
+let badgesSeedChecked = false;
+
+const isPortalAdmin = (user) => {
+  const role = (user?.role || '').toLowerCase();
+  return role === 'admin' || role === 'superadmin';
+};
+
+const sanitizeEmployeeForMember = (emp, userEmail) => {
+  const isSelf = (emp.email || '').toLowerCase().trim() === userEmail;
+  if (isSelf) return emp;
+  return {
+    id: emp.id,
+    employeeCode: emp.employeeCode,
+    firstName: emp.firstName,
+    lastName: emp.lastName,
+    fullName: emp.fullName,
+    email: emp.email,
+    phone: emp.phone,
+    department: emp.department,
+    designation: emp.designation,
+    reportingManagerId: emp.reportingManagerId,
+    reportingManagerName: emp.reportingManagerName,
+    workLocation: emp.workLocation,
+    employmentType: emp.employmentType,
+    status: emp.status,
+    dateOfJoining: emp.dateOfJoining,
+    dob: emp.dob,
+    gender: emp.gender,
+    shiftId: emp.shiftId,
+    shiftName: emp.shiftName,
+    avatarColor: emp.avatarColor,
+    avatarUrl: emp.avatarUrl || '',
+  };
+};
+
+const scopeHrSnapshotForRole = (snapshot, reqUser) => {
+  if (isPortalAdmin(reqUser)) return snapshot;
+  const userEmail = (reqUser?.email || '').toLowerCase().trim();
+  const userName = (reqUser?.name || '').toLowerCase().trim();
+  const selfEmp = (snapshot.employees || []).find(
+    (e) => (e.email || '').toLowerCase().trim() === userEmail
+  );
+  const selfId = selfEmp?.id || `self-${userEmail}`;
+
+  return {
+    ...snapshot,
+    employees: (snapshot.employees || []).map((e) => sanitizeEmployeeForMember(e, userEmail)),
+    leaves: (snapshot.leaves || []).filter(
+      (l) => l.employeeId === selfId || l.status === 'Approved'
+    ),
+    payrollRuns: (snapshot.payrollRuns || []).map((run) => {
+      const ownEntries = (run.entries || []).filter(
+        (en) => en.employeeId === selfId || (en.employeeName || '').toLowerCase() === userName
+      );
+      const totalGross = ownEntries.reduce((acc, en) => acc + (en.grossPay || 0), 0);
+      const totalDeductions = ownEntries.reduce((acc, en) => acc + (en.totalDeductions || 0), 0);
+      const totalNetPay = ownEntries.reduce((acc, en) => acc + (en.netPay || 0), 0);
+      return {
+        ...run,
+        employeeCount: ownEntries.length,
+        totalGross,
+        totalDeductions,
+        totalNetPay,
+        entries: ownEntries,
+      };
+    }),
+    expenses: (snapshot.expenses || []).filter(
+      (ex) => ex.employeeId === selfId || (ex.employeeName || '').toLowerCase() === userName
+    ),
+    appraisals: (snapshot.appraisals || []).filter(
+      (ap) => ap.employeeId === selfId || (ap.employeeName || '').toLowerCase() === userName
+    ),
+    candidates: (snapshot.candidates || []).map((c) => {
+      const isReferredByUser = (c.referredBy || '').toLowerCase() === userName;
+      if (isReferredByUser) return c;
+      return {
+        id: c.id,
+        name: c.name,
+        appliedJobId: c.appliedJobId,
+        appliedRole: c.appliedRole,
+        stage: c.stage,
+        referredBy: c.referredBy,
+        source: c.source,
+        rating: c.rating,
+        createdAt: c.createdAt,
+      };
+    }),
+    assets: (snapshot.assets || []).filter((a) => a.assignedToId === selfId),
+    tickets: (snapshot.tickets || []).filter(
+      (t) => t.employeeId === selfId || (t.employeeName || '').toLowerCase() === userName
+    ),
+  };
+};
 
 const idFilter = (id) => {
   if (mongoose.Types.ObjectId.isValid(id)) {
@@ -56,8 +153,23 @@ const ensureSeeded = async () => {
         HrAnnouncement.insertMany(INITIAL_HR_DATA.announcements).catch(() => {}),
         HrMeeting.insertMany(INITIAL_HR_DATA.meetings).catch(() => {}),
         HrPolicy.insertMany(INITIAL_HR_DATA.policies).catch(() => {}),
+        HrFeedImage.insertMany(INITIAL_HR_DATA.feedImages || []).catch(() => {}),
       ]);
       console.log('[HRMS] Seeded initial HROne enterprise dataset into MongoDB.');
+    }
+    if (!feedImagesSeedChecked && Array.isArray(INITIAL_HR_DATA.feedImages) && INITIAL_HR_DATA.feedImages.length > 0) {
+      feedImagesSeedChecked = true;
+      const imgCount = await HrFeedImage.countDocuments();
+      if (imgCount === 0) {
+        await HrFeedImage.insertMany(INITIAL_HR_DATA.feedImages).catch(() => {});
+      }
+    }
+    if (!badgesSeedChecked && Array.isArray(INITIAL_HR_DATA.badges) && INITIAL_HR_DATA.badges.length > 0) {
+      badgesSeedChecked = true;
+      const badgeCount = await HrBadge.countDocuments();
+      if (badgeCount === 0) {
+        await HrBadge.insertMany(INITIAL_HR_DATA.badges).catch(() => {});
+      }
     }
   } catch (err) {
     console.warn('[HRMS Seed Warning]', err.message);
@@ -114,6 +226,8 @@ export const getHrOverview = async (req, res) => {
       announcements,
       meetings,
       policies,
+      feedImages,
+      badges,
     ] = await Promise.all([
       listCollection(HrEmployee, 'employees', { employeeCode: 1 }),
       listCollection(HrAttendance, 'attendance', { date: -1 }),
@@ -132,29 +246,51 @@ export const getHrOverview = async (req, res) => {
       listCollection(HrAnnouncement, 'announcements', { pinned: -1, createdAt: -1 }),
       listCollection(HrMeeting, 'meetings', { date: 1 }),
       listCollection(HrPolicy, 'policies', { title: 1 }),
+      listCollection(HrFeedImage, 'feedImages', { createdAt: -1 }),
+      listCollection(HrBadge, 'badges', { createdAt: -1 }),
     ]);
+
+    const enrichedEmployees = (employees || []).map((emp) => {
+      const prof = getUserProfileInfo(emp.email);
+      return {
+        ...emp,
+        avatarUrl: prof?.avatar || emp.avatarUrl || '',
+      };
+    });
+
+    const enrichedAnnouncements = (announcements || []).map((ann) => {
+      const prof = ann.authorEmail ? getUserProfileInfo(ann.authorEmail) : null;
+      return {
+        ...ann,
+        authorAvatar: prof?.avatar || ann.authorAvatar || '',
+      };
+    });
+
+    const snapshot = {
+      employees: enrichedEmployees,
+      attendance,
+      shifts,
+      leaves,
+      leavePolicies,
+      holidays,
+      payrollRuns,
+      expenses,
+      goals,
+      appraisals,
+      jobs,
+      candidates,
+      assets,
+      tickets,
+      announcements: enrichedAnnouncements,
+      meetings,
+      policies,
+      feedImages: feedImages && feedImages.length > 0 ? feedImages : (memoryHr.feedImages || []),
+      badges: Array.isArray(badges) && badges.length > 0 ? badges : (memoryHr.badges || INITIAL_HR_DATA.badges || []),
+    };
 
     return res.json({
       success: true,
-      data: {
-        employees,
-        attendance,
-        shifts,
-        leaves,
-        leavePolicies,
-        holidays,
-        payrollRuns,
-        expenses,
-        goals,
-        appraisals,
-        jobs,
-        candidates,
-        assets,
-        tickets,
-        announcements,
-        meetings,
-        policies,
-      },
+      data: scopeHrSnapshotForRole(snapshot, req.user),
     });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });
@@ -166,7 +302,17 @@ export const getHrOverview = async (req, res) => {
 // =========================================================================
 export const getEmployees = async (req, res) => {
   const employees = await listCollection(HrEmployee, 'employees', { employeeCode: 1 });
-  res.json({ success: true, data: employees });
+  const enriched = (employees || []).map((emp) => {
+    const prof = getUserProfileInfo(emp.email);
+    return {
+      ...emp,
+      avatarUrl: prof?.avatar || emp.avatarUrl || '',
+    };
+  });
+  const data = isPortalAdmin(req.user)
+    ? enriched
+    : enriched.map((e) => sanitizeEmployeeForMember(e, (req.user?.email || '').toLowerCase().trim()));
+  res.json({ success: true, data });
 };
 
 export const createEmployee = async (req, res) => {
@@ -993,18 +1139,25 @@ export const updateTicket = async (req, res) => {
 
 export const createAnnouncement = async (req, res) => {
   const body = req.body || {};
+  const authorEmail = (req.user?.email || body.authorEmail || '').toLowerCase().trim();
+  const prof = authorEmail ? getUserProfileInfo(authorEmail) : null;
   const newAnn = {
     id: `ann-${Date.now()}`,
     type: body.type || 'announcement',
     title: body.title,
     content: body.content,
-    authorName: body.authorName || 'HR Admin',
-    authorRole: body.authorRole || 'Administration',
+    authorName: body.authorName || prof?.name || req.user?.name || 'Team Member',
+    authorEmail,
+    authorAvatar: body.authorAvatar || prof?.avatar || '',
+    authorRole: body.authorRole || (isPortalAdmin(req.user) ? 'Administration' : 'Studio Member'),
     targetEmployeeName: body.targetEmployeeName || '',
     badge: body.badge || (body.type === 'kudos' ? 'Team Kudos' : 'Announcement'),
+    badgeImageUrl: body.badgeImageUrl || '',
     pinned: Boolean(body.pinned),
     likes: 1,
     pollOptions: body.pollOptions || [],
+    imageUrl: body.imageUrl || '',
+    featured: Boolean(body.featured),
   };
   if (getIsMongoConnected()) {
     await HrAnnouncement.create(newAnn).catch(() => {});
@@ -1087,4 +1240,141 @@ export const createPolicy = async (req, res) => {
   }
   memoryHr.policies.unshift(newPol);
   res.status(201).json({ success: true, data: newPol });
+};
+
+// =========================================================================
+// 7. FEED ILLUSTRATION GALLERY (ADMIN MANAGES, ALL CAN PICK IN FEED)
+// =========================================================================
+export const addFeedImage = async (req, res) => {
+  try {
+    const { title, url, category } = req.body || {};
+    if (!url || !String(url).trim()) {
+      return res.status(400).json({ success: false, message: 'Image URL is required.' });
+    }
+    const cleanUrl = String(url).trim();
+    const newImg = {
+      id: `fimg-${Date.now()}`,
+      title: (title || 'Studio Feed Art').trim(),
+      url: cleanUrl,
+      category: category || 'Featured Art',
+      addedBy: req.user?.email || 'admin',
+      isDefault: false,
+    };
+    if (getIsMongoConnected()) {
+      await HrFeedImage.create(newImg).catch(() => {});
+    }
+    if (!Array.isArray(memoryHr.feedImages)) memoryHr.feedImages = [];
+    memoryHr.feedImages.unshift(newImg);
+    return res.status(201).json({ success: true, data: newImg });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+export const uploadFeedImage = async (req, res) => {
+  try {
+    if (!req.file) {
+      return res.status(400).json({ success: false, message: 'No image file uploaded.' });
+    }
+    const fileUrl = `/uploads/${req.file.filename}`;
+    const rawName = (req.body?.title || req.file.originalname || 'Uploaded Art').replace(/\.[^.]+$/, '');
+    const newImg = {
+      id: `fimg-${Date.now()}`,
+      title: rawName.trim(),
+      url: fileUrl,
+      category: req.body?.category || 'Uploaded Art',
+      addedBy: req.user?.email || 'admin',
+      isDefault: false,
+    };
+    if (getIsMongoConnected()) {
+      await HrFeedImage.create(newImg).catch(() => {});
+    }
+    if (!Array.isArray(memoryHr.feedImages)) memoryHr.feedImages = [];
+    memoryHr.feedImages.unshift(newImg);
+    return res.status(201).json({ success: true, data: newImg });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+export const deleteFeedImage = async (req, res) => {
+  try {
+    const { id } = req.params;
+    if (getIsMongoConnected()) {
+      await HrFeedImage.deleteOne(idFilter(id)).catch(() => {});
+    }
+    if (Array.isArray(memoryHr.feedImages)) {
+      memoryHr.feedImages = memoryHr.feedImages.filter((img) => img.id !== id && img._id !== id);
+    }
+    return res.json({ success: true, message: 'Feed image removed.' });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+// =========================================================================
+// 8. RECOGNITION & ENDORSEMENT BADGES GALLERY (ADMIN UPLOADS, ALL MEMBERS USE)
+// =========================================================================
+export const addBadge = async (req, res) => {
+  try {
+    const { title, url } = req.body || {};
+    if (!url || !String(url).trim()) {
+      return res.status(400).json({ success: false, message: 'Badge image URL is required.' });
+    }
+    const newBadge = {
+      id: `badge-${Date.now()}`,
+      title: (title || 'Studio Badge').trim(),
+      url: String(url).trim(),
+      addedBy: req.user?.email || 'admin',
+      isDefault: false,
+    };
+    if (getIsMongoConnected()) {
+      await HrBadge.create(newBadge).catch(() => {});
+    }
+    if (!Array.isArray(memoryHr.badges)) memoryHr.badges = [];
+    memoryHr.badges.unshift(newBadge);
+    return res.status(201).json({ success: true, data: newBadge });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+export const uploadBadge = async (req, res) => {
+  try {
+    if (!req.file) {
+      return res.status(400).json({ success: false, message: 'No badge image file uploaded.' });
+    }
+    const fileUrl = `/uploads/${req.file.filename}`;
+    const rawName = (req.body?.title || req.file.originalname || 'Studio Badge').replace(/\.[^.]+$/, '');
+    const newBadge = {
+      id: `badge-${Date.now()}`,
+      title: rawName.trim(),
+      url: fileUrl,
+      addedBy: req.user?.email || 'admin',
+      isDefault: false,
+    };
+    if (getIsMongoConnected()) {
+      await HrBadge.create(newBadge).catch(() => {});
+    }
+    if (!Array.isArray(memoryHr.badges)) memoryHr.badges = [];
+    memoryHr.badges.unshift(newBadge);
+    return res.status(201).json({ success: true, data: newBadge });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+export const deleteBadge = async (req, res) => {
+  try {
+    const { id } = req.params;
+    if (getIsMongoConnected()) {
+      await HrBadge.deleteOne(idFilter(id)).catch(() => {});
+    }
+    if (Array.isArray(memoryHr.badges)) {
+      memoryHr.badges = memoryHr.badges.filter((b) => b.id !== id && b._id !== id);
+    }
+    return res.json({ success: true, message: 'Badge removed.' });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
 };

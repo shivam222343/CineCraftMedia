@@ -24,6 +24,11 @@ import {
   apiMarkNotificationsRead,
   apiApproveAdminRequest,
   apiRejectAdminRequest,
+  apiDismissPasswordPrompt,
+  apiUpdateUserProfile,
+  apiUploadProfileAvatar,
+  getAssetDisplayUrl,
+  isAdminRole,
 } from './api';
 import { hrApi } from './hrApi';
 import { INITIAL_HR_SNAPSHOT } from './hrSeedData';
@@ -46,7 +51,7 @@ import { PerformanceHiringView } from './hr/PerformanceHiringView';
 import { AssetsHelpdeskView } from './hr/AssetsHelpdeskView';
 import { MeetingsView } from './hr/MeetingsView';
 import { OperationsCrmView } from './hr/OperationsCrmView';
-import { BannerPatternSvg, DockQuickIcon } from './hr/AdminVectors';
+import { BannerPatternSvg, DockQuickIcon, EmptyResultState } from './hr/AdminVectors';
 import { PublicPagesManager, type PublicSectionSlug } from './cms/PublicPagesManager';
 
 export type AdminTab =
@@ -125,12 +130,29 @@ const isPublicSectionTab = (tab: AdminTab): tab is PublicSectionSlug =>
   tab === 'site-footer' ||
   tab === 'site-social';
 
+const MEMBER_ALLOWED_TABS: AdminTab[] = [
+  'dashboard',
+  'workforce',
+  'attendance',
+  'leaves',
+  'payroll',
+  'performance',
+  'assets',
+  'meetings',
+];
+
+const isTabAllowedForUser = (tab: AdminTab, user: AdminUser | null): boolean => {
+  if (isAdminRole(user?.role)) return true;
+  return MEMBER_ALLOWED_TABS.includes(tab);
+};
+
 export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBackToPublicSite }) => {
   const { theme: activeTheme, toggleTheme } = useTheme();
 
   // Active Admin Profile (starts as null, verified via backend JWT/OAuth session)
   const [currentUser, setCurrentUser] = useState<AdminUser | null>(null);
   const [isAuthChecking, setIsAuthChecking] = useState<boolean>(true);
+  const isAdmin = isAdminRole(currentUser?.role);
 
   const [activeTab, setActiveTab] = useState<AdminTab>(() => {
     if (typeof window !== 'undefined') {
@@ -140,6 +162,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBackToPublicSi
   });
 
   const contentBodyRef = useRef<HTMLDivElement>(null);
+  const sidebarNavRef = useRef<HTMLElement>(null);
 
   // UI Shell State (HROne slim rail pin + global search + app launcher)
   const [sidebarPinned, setSidebarPinned] = useState<boolean>(false);
@@ -173,8 +196,24 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBackToPublicSi
   const [showSetPasswordModal, setShowSetPasswordModal] = useState<boolean>(false);
   const [newPassword, setNewPassword] = useState<string>('');
   const [confirmPassword, setConfirmPassword] = useState<string>('');
+  const [dontShowPwdAgain, setDontShowPwdAgain] = useState<boolean>(false);
   const [passwordStatus, setPasswordStatus] = useState<{ msg: string; type: 'success' | 'error' } | null>(null);
   const [isSavingPassword, setIsSavingPassword] = useState<boolean>(false);
+
+  // User Profile Management Modal (name, photo upload, role info, password shortcut)
+  const [showProfileModal, setShowProfileModal] = useState<boolean>(false);
+  const [profileName, setProfileName] = useState<string>('');
+  const [profilePhone, setProfilePhone] = useState<string>('');
+  const [profileDesignation, setProfileDesignation] = useState<string>('');
+  const [profileAvatarUrl, setProfileAvatarUrl] = useState<string>('');
+  const [isSavingProfile, setIsSavingProfile] = useState<boolean>(false);
+  const [isUploadingAvatar, setIsUploadingAvatar] = useState<boolean>(false);
+  const [globalToast, setGlobalToast] = useState<string | null>(null);
+
+  const showGlobalToast = useCallback((msg: string) => {
+    setGlobalToast(msg);
+    setTimeout(() => setGlobalToast(null), 1800);
+  }, []);
 
   // 1. Initial Authentication & Session Verification
   useEffect(() => {
@@ -185,13 +224,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBackToPublicSi
       const params = new URLSearchParams(window.location.search);
       const urlToken = params.get('token');
       const urlGrant = params.get('grant');
+      const needsPasswordParam = params.get('needs_password') === 'true';
       if (urlToken) {
         setStoredToken(urlToken);
-        const needsPassword = params.get('needs_password') === 'true';
         window.history.replaceState({}, document.title, window.location.pathname);
-        if (needsPassword) {
-          setShowSetPasswordModal(true);
-        }
       }
 
       const verifiedUser = await apiGetCurrentUser();
@@ -201,7 +237,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBackToPublicSi
             setStoredPermanentGrant(verifiedUser.email, urlGrant);
           }
           setCurrentUser(verifiedUser);
-          if (verifiedUser.passwordSet === false) {
+          const hideKey = `ccm_hide_pwd_prompt_${(verifiedUser.email || '').toLowerCase().trim()}`;
+          const dismissedLocally = Boolean(localStorage.getItem(hideKey));
+          const alreadyConfigured = Boolean(verifiedUser.passwordSet || verifiedUser.dontShowPasswordPrompt || dismissedLocally);
+          if (!alreadyConfigured && (needsPasswordParam || verifiedUser.passwordSet === false)) {
             setShowSetPasswordModal(true);
           }
           if (window.location.pathname.startsWith('/admin/login') || window.location.pathname === '/admin') {
@@ -224,6 +263,27 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBackToPublicSi
     };
   }, []);
 
+  // Auto-scroll left sidebar so active Website CMS button / section appears cleanly at top
+  useEffect(() => {
+    if (!currentUser) return;
+    const navEl = sidebarNavRef.current;
+    if (!navEl) return;
+    const isCms = isPublicSectionTab(activeTab) || activeTab === 'ccm-studio';
+    const targetEl = isCms
+      ? ((navEl.querySelector('#cms-nav-start') as HTMLElement | null) ||
+         (navEl.querySelector(`[data-tab="${activeTab}"]`) as HTMLElement | null))
+      : (navEl.querySelector(`[data-tab="${activeTab}"]`) as HTMLElement | null);
+    if (targetEl) {
+      requestAnimationFrame(() => {
+        if (isCms) {
+          navEl.scrollTo({ top: Math.max(0, targetEl.offsetTop - 8), behavior: 'smooth' });
+        } else {
+          targetEl.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+        }
+      });
+    }
+  }, [activeTab, currentUser]);
+
   // Load HROne Workforce data once authenticated
   useEffect(() => {
     if (currentUser) {
@@ -233,7 +293,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBackToPublicSi
 
   // 2. Real-time WebSocket connection for active admin to receive live candidate requests
   useEffect(() => {
-    if (!currentUser) return;
+    if (!currentUser || !isAdmin) return;
     let isMounted = true;
     let ws: WebSocket | null = null;
 
@@ -275,7 +335,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBackToPublicSi
       isMounted = false;
       if (ws) ws.close();
     };
-  }, [currentUser]);
+  }, [currentUser, isAdmin]);
 
   // Initial scroll-to-top on entering admin
   useEffect(() => {
@@ -283,9 +343,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBackToPublicSi
     contentBodyRef.current?.scrollTo({ top: 0, behavior: 'instant' });
   }, []);
 
-  // Polling notifications every 8 seconds once authenticated (never wipe state on transient failure)
+  // Polling notifications every 8 seconds once authenticated as admin (never wipe state on transient failure)
   useEffect(() => {
-    if (!currentUser) return;
+    if (!currentUser || !isAdmin) {
+      if (currentUser && !isAdmin) setNotifications([]);
+      return;
+    }
     let active = true;
 
     const fetchNotifs = async () => {
@@ -306,11 +369,16 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBackToPublicSi
       active = false;
       clearInterval(interval);
     };
-  }, [currentUser]);
+  }, [currentUser, isAdmin]);
 
-  // URL synchronization & popstate handling
+  // URL synchronization & popstate handling + Member role route guard
   useEffect(() => {
     if (!currentUser) return;
+    if (!isTabAllowedForUser(activeTab, currentUser)) {
+      setActiveTab('dashboard');
+      window.history.replaceState({}, '', TAB_CONFIG.dashboard.path);
+      return;
+    }
     const clean = window.location.pathname.toLowerCase().replace(/\/+$/, '');
     if (clean === '/admin' || clean === '/admin/login' || clean === '') {
       window.history.replaceState({}, '', TAB_CONFIG[activeTab].path);
@@ -318,8 +386,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBackToPublicSi
 
     const handlePopState = () => {
       if (window.location.pathname.startsWith('/admin')) {
-        const tab = parseTabFromPath(window.location.pathname);
-        setActiveTab(tab);
+        const parsed = parseTabFromPath(window.location.pathname);
+        const target = isTabAllowedForUser(parsed, currentUser) ? parsed : 'dashboard';
+        setActiveTab(target);
         contentBodyRef.current?.scrollTo({ top: 0, behavior: 'instant' });
       }
     };
@@ -357,8 +426,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBackToPublicSi
   }, []);
 
   const handleTabClick = (tab: AdminTab) => {
-    setActiveTab(tab);
-    const targetPath = TAB_CONFIG[tab].path;
+    const targetTab = isTabAllowedForUser(tab, currentUser) ? tab : 'dashboard';
+    setActiveTab(targetTab);
+    const targetPath = TAB_CONFIG[targetTab].path;
     if (window.location.pathname !== targetPath) {
       window.history.pushState({}, '', targetPath);
     }
@@ -369,23 +439,30 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBackToPublicSi
   const handleOpenNotifications = async () => {
     setIsDrawerOpen(true);
     setHasUnread(false);
-    try {
-      await apiMarkNotificationsRead();
-    } catch {}
+    if (isAdmin) {
+      try {
+        await apiMarkNotificationsRead();
+      } catch {}
+    }
   };
 
-  const handleApprove = async (idOrEmail: string) => {
+  const handleApprove = async (idOrEmail: string, role: 'member' | 'admin' = 'member') => {
+    if (!isAdmin) return;
     setActionLoadingId(idOrEmail);
     setApprovalFeedback(null);
     try {
-      const res = await apiApproveAdminRequest(idOrEmail);
+      const res = await apiApproveAdminRequest(idOrEmail, role);
       if (res.success) {
         setNotifications((prev) =>
           prev.map((n) =>
             n.id === idOrEmail || n.email === idOrEmail ? { ...n, status: 'approved' } : n
           )
         );
-        setApprovalFeedback({ id: idOrEmail, msg: 'Admin approved! They can now log in.', type: 'success' });
+        setApprovalFeedback({
+          id: idOrEmail,
+          msg: role === 'admin' ? 'Admin access approved!' : 'Member access approved!',
+          type: 'success',
+        });
       } else {
         setApprovalFeedback({ id: idOrEmail, msg: res.message || 'Failed to approve', type: 'error' });
       }
@@ -431,11 +508,28 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBackToPublicSi
     setIsSavingPassword(true);
     setPasswordStatus(null);
     try {
-      const res = await apiSetPassword(newPassword);
+      const res = await apiSetPassword(newPassword, dontShowPwdAgain);
       if (res.success) {
-        setPasswordStatus({ msg: 'Password saved! Direct email login enabled.', type: 'success' });
-        setCurrentUser((prev) => (prev ? { ...prev, passwordSet: true } : prev));
-        setTimeout(() => setShowSetPasswordModal(false), 1400);
+        if (dontShowPwdAgain && currentUser?.email) {
+          localStorage.setItem(`ccm_hide_pwd_prompt_${currentUser.email.toLowerCase().trim()}`, '1');
+        }
+        setPasswordStatus({ msg: 'Password saved! You can log in directly with email & password.', type: 'success' });
+        setCurrentUser((prev) =>
+          prev
+            ? {
+                ...prev,
+                passwordSet: true,
+                dontShowPasswordPrompt: dontShowPwdAgain ? true : prev.dontShowPasswordPrompt,
+              }
+            : prev
+        );
+        setNewPassword('');
+        setConfirmPassword('');
+        setTimeout(() => {
+          setShowSetPasswordModal(false);
+          setPasswordStatus(null);
+        }, 1100);
+        showGlobalToast('Account password saved');
       } else {
         setPasswordStatus({ msg: res.message || 'Failed to set password.', type: 'error' });
       }
@@ -443,6 +537,62 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBackToPublicSi
       setPasswordStatus({ msg: err.message || 'Failed to set password.', type: 'error' });
     } finally {
       setIsSavingPassword(false);
+    }
+  };
+
+  const handleCloseSetPasswordModal = async () => {
+    if (dontShowPwdAgain && currentUser?.email) {
+      localStorage.setItem(`ccm_hide_pwd_prompt_${currentUser.email.toLowerCase().trim()}`, '1');
+      await apiDismissPasswordPrompt();
+      setCurrentUser((prev) => (prev ? { ...prev, dontShowPasswordPrompt: true } : prev));
+    }
+    setShowSetPasswordModal(false);
+    setPasswordStatus(null);
+  };
+
+  const openProfileModal = () => {
+    if (!currentUser) return;
+    setProfileName(currentUser.name || '');
+    setProfilePhone(currentUser.phone || '');
+    setProfileDesignation(currentUser.designation || '');
+    setProfileAvatarUrl(currentUser.avatar || '');
+    setShowProfileModal(true);
+  };
+
+  const handleAvatarUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setIsUploadingAvatar(true);
+    const res = await apiUploadProfileAvatar(file);
+    setIsUploadingAvatar(false);
+    e.target.value = '';
+    if (res.success && res.avatar) {
+      setProfileAvatarUrl(res.avatar);
+      setCurrentUser((prev) => (prev ? { ...prev, avatar: res.avatar } : prev));
+      await refreshHrData();
+      showGlobalToast('Profile photo updated');
+    } else {
+      showGlobalToast(res.message || 'Photo upload failed');
+    }
+  };
+
+  const handleSaveProfile = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setIsSavingProfile(true);
+    const res = await apiUpdateUserProfile({
+      name: profileName.trim(),
+      avatar: profileAvatarUrl.trim(),
+      phone: profilePhone.trim(),
+      designation: profileDesignation.trim(),
+    });
+    setIsSavingProfile(false);
+    if (res.success && res.user) {
+      setCurrentUser(res.user);
+      await refreshHrData();
+      setShowProfileModal(false);
+      showGlobalToast('Profile updated');
+    } else {
+      showGlobalToast(res.message || 'Failed to update profile');
     }
   };
 
@@ -491,14 +641,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBackToPublicSi
     );
   }
 
-  const pendingLeavesCount = hrData.leaves.filter((l) => l.status === 'Pending').length;
-  const pendingRegCount = hrData.attendance.filter((a) => a.regularizationRequest?.status === 'Pending').length;
-  const openTicketsCount = hrData.tickets.filter((t) => t.status === 'Open' || t.status === 'In Progress').length;
-  const pendingAccessCount = notifications.filter((n) => n.type === 'access_request' && n.status === 'pending').length;
-  const unreadNotifCount = notifications.filter((n) => !n.read).length;
+  const pendingLeavesCount = isAdmin ? hrData.leaves.filter((l) => l.status === 'Pending').length : 0;
+  const pendingRegCount = isAdmin ? hrData.attendance.filter((a) => a.regularizationRequest?.status === 'Pending').length : 0;
+  const openTicketsCount = isAdmin ? hrData.tickets.filter((t) => t.status === 'Open' || t.status === 'In Progress').length : 0;
+  const pendingAccessCount = isAdmin ? notifications.filter((n) => n.type === 'access_request' && n.status === 'pending').length : 0;
+  const unreadNotifCount = isAdmin ? notifications.filter((n) => !n.read).length : 0;
   const totalBellCount = Math.max(unreadNotifCount, pendingAccessCount + pendingLeavesCount + pendingRegCount);
 
-  const userInitials = (currentUser.name || 'Admin')
+  const userInitials = (currentUser.name || 'User')
     .split(' ')
     .map((p) => p[0])
     .join('')
@@ -508,6 +658,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBackToPublicSi
   const cleanSearch = searchQuery.trim().toLowerCase();
   const matchingTabs = cleanSearch
     ? (Object.keys(TAB_CONFIG) as AdminTab[])
+        .filter((k) => isTabAllowedForUser(k, currentUser))
         .filter(
           (k) =>
             TAB_CONFIG[k].label.toLowerCase().includes(cleanSearch) ||
@@ -536,8 +687,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBackToPublicSi
             onClick={() => handleTabClick('dashboard')}
             style={{ display: 'flex', alignItems: 'center', gap: '10px', cursor: 'pointer' }}
           >
-            <CinecraftMediaLogo height={26} />
-            <span className="hr-top-org-name">CINECRAFT STUDIO PORTAL</span>
+            <CinecraftMediaLogo height={24} />
+            <span className="hr-top-org-name">CineCraft</span>
           </div>
 
           <div className="hr-top-mode-pills">
@@ -546,15 +697,21 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBackToPublicSi
               className={`hr-top-mode-pill ${TAB_CONFIG[activeTab].group === 'HROne Suite' || activeTab === 'operations' ? 'active' : ''}`}
               onClick={() => handleTabClick('dashboard')}
             >
-              HR &amp; Ops Suite
+              HR Suite
             </button>
-            <button
-              type="button"
-              className={`hr-top-mode-pill ${TAB_CONFIG[activeTab].group === 'Public Website' ? 'active' : ''}`}
-              onClick={() => handleTabClick('site-hero')}
-            >
-              Website CMS
-            </button>
+            {isAdmin ? (
+              <button
+                type="button"
+                className={`hr-top-mode-pill ${TAB_CONFIG[activeTab].group === 'Public Website' ? 'active' : ''}`}
+                onClick={() => handleTabClick('site-hero')}
+              >
+                Website CMS
+              </button>
+            ) : (
+              <span className="hr-top-mode-pill" style={{ opacity: 0.9, cursor: 'default' }}>
+                Member Portal
+              </span>
+            )}
           </div>
         </div>
 
@@ -632,15 +789,17 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBackToPublicSi
                 </button>
               ))}
               {matchingTabs.length === 0 && matchingEmployees.length === 0 && (
-                <div style={{ padding: '12px', fontSize: '12.5px', color: 'var(--adm-text-muted)', textAlign: 'center' }}>
-                  No pages or crew members match &ldquo;{searchQuery}&rdquo;
-                </div>
+                <EmptyResultState
+                  compact
+                  title="No matching results"
+                  subtitle={`Nothing in your workspace matches "${searchQuery}"`}
+                />
               )}
             </div>
           )}
         </div>
 
-        {/* Top Right Action Icons (Live Site, Quick Apps, Notification Bell with Coral Badge, Sign Out) */}
+        {/* Top Right Action Icons (Live Site, Notification Bell, Profile, Sign Out) */}
         <div className="hr-top-actions-right">
           <button
             type="button"
@@ -658,25 +817,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBackToPublicSi
           <button
             type="button"
             className="hr-top-icon-btn"
-            title="Quick Module Switcher"
-            onClick={() => setAppLauncherOpen((prev) => !prev)}
-          >
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1">
-              <rect x="3" y="3" width="7" height="7" rx="1.5"></rect>
-              <rect x="14" y="3" width="7" height="7" rx="1.5"></rect>
-              <rect x="3" y="14" width="7" height="7" rx="1.5"></rect>
-              <rect x="14" y="14" width="7" height="7" rx="1.5"></rect>
-            </svg>
-          </button>
-
-          <button
-            type="button"
-            className="hr-top-icon-btn"
             title="Notifications"
             aria-label="Notifications"
             onClick={handleOpenNotifications}
           >
-            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
               <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path>
               <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
             </svg>
@@ -689,8 +834,27 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBackToPublicSi
 
           <button
             type="button"
-            className="hr-top-mode-pill"
-            style={{ background: 'rgba(255, 81, 33, 0.22)', border: '1px solid rgba(255, 81, 33, 0.45)', color: '#fff', padding: '5px 12px' }}
+            className="hr-top-icon-btn"
+            title={`Manage My Profile (${currentUser.name})`}
+            aria-label="My Profile"
+            onClick={openProfileModal}
+            style={{ padding: 0, overflow: 'hidden' }}
+          >
+            {currentUser.avatar ? (
+              <img
+                src={getAssetDisplayUrl(currentUser.avatar)}
+                alt={currentUser.name}
+                style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: '8px' }}
+              />
+            ) : (
+              <span style={{ fontSize: '11px', fontWeight: 700 }}>{userInitials}</span>
+            )}
+          </button>
+
+          <button
+            type="button"
+            className="adm-btn adm-btn-secondary"
+            style={{ padding: '5px 12px', fontSize: '12px' }}
             onClick={handleLogout}
           >
             Sign Out
@@ -698,11 +862,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBackToPublicSi
         </div>
       </header>
 
+      {globalToast && <div className="hr-toast-banner">✓ {globalToast}</div>}
+
       {/* Main HROne Workspace Body */}
       <div className="hr-workspace-shell">
         {/* Slim HROne Icon Rail (Expandable / Pinnable) */}
         <aside className={`adm-sidebar ${sidebarPinned ? 'pinned-expanded' : ''}`}>
-          <nav className="adm-nav-group">
+          <nav ref={sidebarNavRef} className="adm-nav-group">
             {/* Primary HROne Suite Icons */}
             <div className="adm-nav-label">{sidebarPinned ? 'HROne Suite' : 'HR'}</div>
 
@@ -711,11 +877,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBackToPublicSi
               className={`adm-nav-item ${activeTab === 'dashboard' ? 'active' : ''}`}
               onClick={() => handleTabClick('dashboard')}
             >
-              <svg className="adm-nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#ff5121" strokeWidth="2">
+              <svg className="adm-nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#ff5121" strokeWidth="1.9">
                 <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path>
                 <polyline points="9 22 9 12 15 12 15 22"></polyline>
               </svg>
-              <span className="adm-nav-text">HR Dashboard</span>
+              <span className="adm-nav-text">Home</span>
             </button>
 
             <button
@@ -723,12 +889,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBackToPublicSi
               className={`adm-nav-item ${activeTab === 'workforce' ? 'active' : ''}`}
               onClick={() => handleTabClick('workforce')}
             >
-              <svg className="adm-nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#055dff" strokeWidth="2">
+              <svg className="adm-nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#055dff" strokeWidth="1.9">
                 <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
                 <circle cx="9" cy="7" r="4"></circle>
                 <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
               </svg>
-              <span className="adm-nav-text">Workforce</span>
+              <span className="adm-nav-text">Team</span>
               <span className="adm-nav-badge">{hrData.employees.length}</span>
             </button>
 
@@ -737,11 +903,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBackToPublicSi
               className={`adm-nav-item ${activeTab === 'attendance' ? 'active' : ''}`}
               onClick={() => handleTabClick('attendance')}
             >
-              <svg className="adm-nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#f59e0b" strokeWidth="2">
+              <svg className="adm-nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#f59e0b" strokeWidth="1.9">
                 <circle cx="12" cy="12" r="10"></circle>
                 <polyline points="12 6 12 12 16 14"></polyline>
               </svg>
-              <span className="adm-nav-text">Attendance &amp; Shifts</span>
+              <span className="adm-nav-text">Attendance</span>
               {pendingRegCount > 0 && <span className="adm-nav-badge">{pendingRegCount}</span>}
             </button>
 
@@ -750,13 +916,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBackToPublicSi
               className={`adm-nav-item ${activeTab === 'leaves' ? 'active' : ''}`}
               onClick={() => handleTabClick('leaves')}
             >
-              <svg className="adm-nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#7c3aed" strokeWidth="2">
+              <svg className="adm-nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#7c3aed" strokeWidth="1.9">
                 <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
                 <line x1="16" y1="2" x2="16" y2="6"></line>
                 <line x1="8" y1="2" x2="8" y2="6"></line>
                 <line x1="3" y1="10" x2="21" y2="10"></line>
               </svg>
-              <span className="adm-nav-text">Leaves &amp; Holidays</span>
+              <span className="adm-nav-text">Leaves</span>
               {pendingLeavesCount > 0 && <span className="adm-nav-badge">{pendingLeavesCount}</span>}
             </button>
 
@@ -765,11 +931,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBackToPublicSi
               className={`adm-nav-item ${activeTab === 'payroll' ? 'active' : ''}`}
               onClick={() => handleTabClick('payroll')}
             >
-              <svg className="adm-nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#0284c7" strokeWidth="2">
+              <svg className="adm-nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#0284c7" strokeWidth="1.9">
                 <rect x="2" y="5" width="20" height="14" rx="2"></rect>
                 <line x1="2" y1="10" x2="22" y2="10"></line>
               </svg>
-              <span className="adm-nav-text">Payroll &amp; Claims</span>
+              <span className="adm-nav-text">Payroll</span>
             </button>
 
             <button
@@ -777,11 +943,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBackToPublicSi
               className={`adm-nav-item ${activeTab === 'performance' ? 'active' : ''}`}
               onClick={() => handleTabClick('performance')}
             >
-              <svg className="adm-nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#e11d48" strokeWidth="2">
+              <svg className="adm-nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#e11d48" strokeWidth="1.9">
                 <polyline points="23 6 13.5 15.5 8.5 10.5 1 18"></polyline>
                 <polyline points="17 6 23 6 23 12"></polyline>
               </svg>
-              <span className="adm-nav-text">PMS &amp; Hiring</span>
+              <span className="adm-nav-text">Growth</span>
             </button>
 
             <button
@@ -789,10 +955,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBackToPublicSi
               className={`adm-nav-item ${activeTab === 'assets' ? 'active' : ''}`}
               onClick={() => handleTabClick('assets')}
             >
-              <svg className="adm-nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#9f1239" strokeWidth="2">
+              <svg className="adm-nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#9f1239" strokeWidth="1.9">
                 <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
               </svg>
-              <span className="adm-nav-text">Assets &amp; Desk</span>
+              <span className="adm-nav-text">Desk</span>
               {openTicketsCount > 0 && <span className="adm-nav-badge">{openTicketsCount}</span>}
             </button>
 
@@ -801,137 +967,141 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBackToPublicSi
               className={`adm-nav-item ${activeTab === 'meetings' ? 'active' : ''}`}
               onClick={() => handleTabClick('meetings')}
             >
-              <svg className="adm-nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#2563eb" strokeWidth="2">
+              <svg className="adm-nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#2563eb" strokeWidth="1.9">
                 <polygon points="23 7 16 12 23 17 23 7"></polygon>
                 <rect x="1" y="5" width="15" height="14" rx="2" ry="2"></rect>
               </svg>
               <span className="adm-nav-text">Meetings</span>
             </button>
 
-            <button
-              title="Client Operations & CRM"
-              className={`adm-nav-item ${activeTab === 'operations' ? 'active' : ''}`}
-              onClick={() => handleTabClick('operations')}
-            >
-              <svg className="adm-nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#d97706" strokeWidth="2">
-                <rect x="2" y="7" width="20" height="14" rx="2" ry="2"></rect>
-                <path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"></path>
-              </svg>
-              <span className="adm-nav-text">Operations &amp; CRM</span>
-            </button>
+            {isAdmin && (
+              <>
+                <button
+                  title="Client Operations & CRM"
+                  className={`adm-nav-item ${activeTab === 'operations' ? 'active' : ''}`}
+                  onClick={() => handleTabClick('operations')}
+                >
+                  <svg className="adm-nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#d97706" strokeWidth="1.9">
+                    <rect x="2" y="7" width="20" height="14" rx="2" ry="2"></rect>
+                    <path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"></path>
+                  </svg>
+                  <span className="adm-nav-text">CXO / CRM</span>
+                </button>
 
-            <div className="adm-nav-divider" />
+                <div className="adm-nav-divider" />
 
-            {/* Public Website CMS Icons */}
-            <div className="adm-nav-label" style={{ color: 'var(--adm-primary)' }}>
-              {sidebarPinned ? 'Public Website CMS' : 'CMS'}
-            </div>
+                {/* Public Website CMS Icons */}
+                <div id="cms-nav-start" className="adm-nav-label" style={{ color: 'var(--adm-primary)' }}>
+                  {sidebarPinned ? 'Website CMS' : 'CMS'}
+                </div>
 
-            <button
-              title="Hero & Showreel Manager"
-              className={`adm-nav-item ${activeTab === 'site-hero' ? 'active' : ''}`}
-              onClick={() => handleTabClick('site-hero')}
-            >
-              <svg className="adm-nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#ff5121" strokeWidth="2">
-                <rect x="2" y="3" width="20" height="14" rx="2" ry="2"></rect>
-                <line x1="8" y1="21" x2="16" y2="21"></line>
-                <line x1="12" y1="17" x2="12" y2="21"></line>
-              </svg>
-              <span className="adm-nav-text">Hero &amp; Showreel</span>
-            </button>
+                <button
+                  data-tab="site-hero"
+                  title="Hero & Showreel Manager"
+                  className={`adm-nav-item ${activeTab === 'site-hero' ? 'active' : ''}`}
+                  onClick={() => handleTabClick('site-hero')}
+                >
+                  <svg className="adm-nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#ff5121" strokeWidth="1.9">
+                    <rect x="2" y="3" width="20" height="14" rx="2" ry="2"></rect>
+                    <line x1="8" y1="21" x2="16" y2="21"></line>
+                    <line x1="12" y1="17" x2="12" y2="21"></line>
+                  </svg>
+                  <span className="adm-nav-text">Hero CMS</span>
+                </button>
 
-            <button
-              title="Services Deck Manager"
-              className={`adm-nav-item ${activeTab === 'site-services' ? 'active' : ''}`}
-              onClick={() => handleTabClick('site-services')}
-            >
-              <svg className="adm-nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#055dff" strokeWidth="2">
-                <rect x="3" y="3" width="18" height="18" rx="2"></rect>
-                <path d="M3 9h18"></path>
-                <path d="M9 21V9"></path>
-              </svg>
-              <span className="adm-nav-text">Services</span>
-            </button>
+                <button
+                  title="Services Deck Manager"
+                  className={`adm-nav-item ${activeTab === 'site-services' ? 'active' : ''}`}
+                  onClick={() => handleTabClick('site-services')}
+                >
+                  <svg className="adm-nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#055dff" strokeWidth="1.9">
+                    <rect x="3" y="3" width="18" height="18" rx="2"></rect>
+                    <path d="M3 9h18"></path>
+                    <path d="M9 21V9"></path>
+                  </svg>
+                  <span className="adm-nav-text">Services</span>
+                </button>
 
-            <button
-              title="Work & Events Gallery Manager"
-              className={`adm-nav-item ${activeTab === 'site-work' ? 'active' : ''}`}
-              onClick={() => handleTabClick('site-work')}
-            >
-              <svg className="adm-nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#f59e0b" strokeWidth="2">
-                <rect x="2" y="2" width="20" height="20" rx="2.18" ry="2.18"></rect>
-                <line x1="7" y1="2" x2="7" y2="22"></line>
-                <line x1="17" y1="2" x2="17" y2="22"></line>
-                <line x1="2" y1="12" x2="22" y2="12"></line>
-              </svg>
-              <span className="adm-nav-text">Events &amp; Work</span>
-            </button>
+                <button
+                  title="Work & Events Gallery Manager"
+                  className={`adm-nav-item ${activeTab === 'site-work' ? 'active' : ''}`}
+                  onClick={() => handleTabClick('site-work')}
+                >
+                  <svg className="adm-nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#f59e0b" strokeWidth="1.9">
+                    <rect x="2" y="2" width="20" height="20" rx="2.18" ry="2.18"></rect>
+                    <line x1="7" y1="2" x2="7" y2="22"></line>
+                    <line x1="17" y1="2" x2="17" y2="22"></line>
+                    <line x1="2" y1="12" x2="22" y2="12"></line>
+                  </svg>
+                  <span className="adm-nav-text">Work</span>
+                </button>
 
-            <button
-              title="About / Ethos Manager"
-              className={`adm-nav-item ${activeTab === 'site-about' ? 'active' : ''}`}
-              onClick={() => handleTabClick('site-about')}
-            >
-              <svg className="adm-nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#7c3aed" strokeWidth="2">
-                <circle cx="12" cy="12" r="10"></circle>
-                <line x1="12" y1="16" x2="12" y2="12"></line>
-                <line x1="12" y1="8" x2="12.01" y2="8"></line>
-              </svg>
-              <span className="adm-nav-text">About / Ethos</span>
-            </button>
+                <button
+                  title="About / Ethos Manager"
+                  className={`adm-nav-item ${activeTab === 'site-about' ? 'active' : ''}`}
+                  onClick={() => handleTabClick('site-about')}
+                >
+                  <svg className="adm-nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#7c3aed" strokeWidth="1.9">
+                    <circle cx="12" cy="12" r="10"></circle>
+                    <line x1="12" y1="16" x2="12" y2="12"></line>
+                    <line x1="12" y1="8" x2="12.01" y2="8"></line>
+                  </svg>
+                  <span className="adm-nav-text">About</span>
+                </button>
 
-            <button
-              title="Showcase Banner Manager"
-              className={`adm-nav-item ${activeTab === 'site-studios' ? 'active' : ''}`}
-              onClick={() => handleTabClick('site-studios')}
-            >
-              <svg className="adm-nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#0284c7" strokeWidth="2">
-                <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path>
-                <circle cx="12" cy="13" r="4"></circle>
-              </svg>
-              <span className="adm-nav-text">Showcase Banner</span>
-            </button>
+                <button
+                  title="Showcase Banner Manager"
+                  className={`adm-nav-item ${activeTab === 'site-studios' ? 'active' : ''}`}
+                  onClick={() => handleTabClick('site-studios')}
+                >
+                  <svg className="adm-nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#0284c7" strokeWidth="1.9">
+                    <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path>
+                    <circle cx="12" cy="13" r="4"></circle>
+                  </svg>
+                  <span className="adm-nav-text">Banner</span>
+                </button>
 
-            <button
-              title="Footer & Contact Info"
-              className={`adm-nav-item ${activeTab === 'site-footer' ? 'active' : ''}`}
-              onClick={() => handleTabClick('site-footer')}
-            >
-              <svg className="adm-nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#9f1239" strokeWidth="2">
-                <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path>
-                <circle cx="12" cy="10" r="3"></circle>
-              </svg>
-              <span className="adm-nav-text">Footer &amp; Contact</span>
-            </button>
+                <button
+                  title="Footer & Contact Info"
+                  className={`adm-nav-item ${activeTab === 'site-footer' ? 'active' : ''}`}
+                  onClick={() => handleTabClick('site-footer')}
+                >
+                  <svg className="adm-nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#9f1239" strokeWidth="1.9">
+                    <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path>
+                    <circle cx="12" cy="10" r="3"></circle>
+                  </svg>
+                  <span className="adm-nav-text">Footer</span>
+                </button>
 
-            <button
-              title="Social Media Links"
-              className={`adm-nav-item ${activeTab === 'site-social' ? 'active' : ''}`}
-              onClick={() => handleTabClick('site-social')}
-            >
-              <svg className="adm-nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#e11d48" strokeWidth="2">
-                <circle cx="18" cy="5" r="3"></circle>
-                <circle cx="6" cy="12" r="3"></circle>
-                <circle cx="18" cy="19" r="3"></circle>
-                <line x1="8.59" y1="13.51" x2="15.42" y2="17.49"></line>
-                <line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line>
-              </svg>
-              <span className="adm-nav-text">Social Media</span>
-            </button>
+                <button
+                  title="Social Media Links"
+                  className={`adm-nav-item ${activeTab === 'site-social' ? 'active' : ''}`}
+                  onClick={() => handleTabClick('site-social')}
+                >
+                  <svg className="adm-nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#e11d48" strokeWidth="1.9">
+                    <circle cx="18" cy="5" r="3"></circle>
+                    <circle cx="6" cy="12" r="3"></circle>
+                    <circle cx="18" cy="19" r="3"></circle>
+                    <line x1="8.59" y1="13.51" x2="15.42" y2="17.49"></line>
+                    <line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line>
+                  </svg>
+                  <span className="adm-nav-text">Social</span>
+                </button>
 
-            <button
-              title="CCM Studio Theme"
-              className={`adm-nav-item ${activeTab === 'ccm-studio' ? 'active' : ''}`}
-              onClick={() => handleTabClick('ccm-studio')}
-            >
-              <svg className="adm-nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#ff5121" strokeWidth="2">
-                <polygon points="12 2 2 7 12 12 22 7 12 2"></polygon>
-                <polyline points="2 17 12 22 22 17"></polyline>
-                <polyline points="2 12 12 17 22 12"></polyline>
-              </svg>
-              <span className="adm-nav-text">CCM Studio</span>
-              <span className="adm-nav-badge">Theme</span>
-            </button>
+                <button
+                  title="CCM Studio Theme"
+                  className={`adm-nav-item ${activeTab === 'ccm-studio' ? 'active' : ''}`}
+                  onClick={() => handleTabClick('ccm-studio')}
+                >
+                  <svg className="adm-nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#ff5121" strokeWidth="1.9">
+                    <polygon points="12 2 2 7 12 12 22 7 12 2"></polygon>
+                    <polyline points="2 17 12 22 22 17"></polyline>
+                    <polyline points="2 12 12 17 22 12"></polyline>
+                  </svg>
+                  <span className="adm-nav-text">Theme</span>
+                </button>
+              </>
+            )}
           </nav>
 
           {/* Bottom Pin, All Apps & User Avatar Cluster (HROne Signature) */}
@@ -965,16 +1135,25 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBackToPublicSi
             </button>
 
             {currentUser && (
-              <div className="adm-user-mini" title={`${currentUser.name} (${currentUser.email})`}>
+              <div
+                className="adm-user-mini"
+                style={{ cursor: 'pointer' }}
+                onClick={openProfileModal}
+                title={`Manage Profile: ${currentUser.name} (${currentUser.email})`}
+              >
                 {currentUser.avatar ? (
-                  <img src={currentUser.avatar} alt={currentUser.name} className="adm-user-avatar" />
+                  <img src={getAssetDisplayUrl(currentUser.avatar)} alt={currentUser.name} className="adm-user-avatar" />
                 ) : (
                   <div className="adm-user-avatar-initials">{userInitials}</div>
                 )}
                 <div className="adm-user-meta">
                   <div className="adm-user-name">{currentUser.name}</div>
                   <div className="adm-user-role">
-                    {currentUser.role === 'superadmin' ? 'Super Admin' : currentUser.role}
+                    {isAdmin
+                      ? currentUser.role === 'superadmin'
+                        ? 'Super Admin'
+                        : 'Administrator'
+                      : 'Studio Member'}
                   </div>
                 </div>
               </div>
@@ -984,7 +1163,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBackToPublicSi
 
         {/* Main Content Workspace */}
         <main className="adm-main">
-          <div className="adm-content-body" ref={contentBodyRef}>
+          <div
+            className={`adm-content-body ${activeTab === 'dashboard' ? 'is-hr-home' : ''}`}
+            ref={contentBodyRef}
+          >
             {/* Unified HROne Contextual Textured Banner & Floating Dock across all sub-pages */}
             {activeTab !== 'dashboard' && (
               <>
@@ -1030,7 +1212,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBackToPublicSi
                 {/* Floating Subpage Quick-Action Dock */}
                 <div className="hr-floating-dock-wrap">
                   <div className="hr-floating-dock">
-                    {TAB_CONFIG[activeTab].group === 'Public Website' ? (
+                    {isAdmin && TAB_CONFIG[activeTab].group === 'Public Website' ? (
                       <>
                         {(['site-hero', 'site-services', 'site-work', 'site-about', 'site-studios', 'site-footer', 'site-social', 'ccm-studio'] as AdminTab[]).map(
                           (cmsTab) => (
@@ -1048,29 +1230,30 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBackToPublicSi
                       </>
                     ) : (
                       <>
-                        {(['dashboard', 'workforce', 'attendance', 'leaves', 'payroll', 'performance', 'assets', 'meetings', 'operations'] as AdminTab[]).map(
-                          (hrTab) => (
-                            <button
-                              key={hrTab}
-                              type="button"
-                              className={`hr-dock-btn ${activeTab === hrTab ? 'active' : ''}`}
-                              onClick={() => handleTabClick(hrTab)}
-                            >
-                              <DockQuickIcon
-                                kind={
-                                  hrTab === 'workforce'
-                                    ? 'team'
-                                    : hrTab === 'payroll'
-                                    ? 'reward'
-                                    : hrTab === 'performance'
-                                    ? 'badge'
-                                    : 'post'
-                                }
-                              />
-                              <span>{TAB_CONFIG[hrTab].label}</span>
-                            </button>
-                          )
-                        )}
+                        {(isAdmin
+                          ? (['dashboard', 'workforce', 'attendance', 'leaves', 'payroll', 'performance', 'assets', 'meetings', 'operations'] as AdminTab[])
+                          : MEMBER_ALLOWED_TABS
+                        ).map((hrTab) => (
+                          <button
+                            key={hrTab}
+                            type="button"
+                            className={`hr-dock-btn ${activeTab === hrTab ? 'active' : ''}`}
+                            onClick={() => handleTabClick(hrTab)}
+                          >
+                            <DockQuickIcon
+                              kind={
+                                hrTab === 'workforce'
+                                  ? 'team'
+                                  : hrTab === 'payroll'
+                                  ? 'reward'
+                                  : hrTab === 'performance'
+                                  ? 'badge'
+                                  : 'post'
+                              }
+                            />
+                            <span>{TAB_CONFIG[hrTab].label}</span>
+                          </button>
+                        ))}
                       </>
                     )}
                   </div>
@@ -1078,14 +1261,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBackToPublicSi
               </>
             )}
 
-            {isPublicSectionTab(activeTab) && (
+            {isAdmin && isPublicSectionTab(activeTab) && (
               <PublicPagesManager
                 sectionKey={activeTab}
                 onSwitchSection={(slug) => handleTabClick(slug)}
               />
             )}
 
-            {activeTab === 'ccm-studio' && (
+            {isAdmin && activeTab === 'ccm-studio' && (
               <CmsStudioView
                 theme={theme}
                 sections={sections}
@@ -1099,6 +1282,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBackToPublicSi
             {activeTab === 'dashboard' && (
               <HrDashboardView
                 currentUser={currentUser}
+                isAdmin={isAdmin}
                 hrData={hrData}
                 notifications={notifications}
                 onRefreshHr={refreshHrData}
@@ -1109,34 +1293,34 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBackToPublicSi
             )}
 
             {activeTab === 'workforce' && (
-              <WorkforceView hrData={hrData} onRefreshHr={refreshHrData} />
+              <WorkforceView hrData={hrData} isAdmin={isAdmin} currentUser={currentUser} onRefreshHr={refreshHrData} />
             )}
 
             {activeTab === 'attendance' && (
-              <AttendanceView hrData={hrData} onRefreshHr={refreshHrData} />
+              <AttendanceView hrData={hrData} isAdmin={isAdmin} currentUser={currentUser} onRefreshHr={refreshHrData} />
             )}
 
             {activeTab === 'leaves' && (
-              <LeaveView hrData={hrData} onRefreshHr={refreshHrData} />
+              <LeaveView hrData={hrData} isAdmin={isAdmin} currentUser={currentUser} onRefreshHr={refreshHrData} />
             )}
 
             {activeTab === 'payroll' && (
-              <PayrollView hrData={hrData} onRefreshHr={refreshHrData} />
+              <PayrollView hrData={hrData} isAdmin={isAdmin} currentUser={currentUser} onRefreshHr={refreshHrData} />
             )}
 
             {activeTab === 'performance' && (
-              <PerformanceHiringView hrData={hrData} onRefreshHr={refreshHrData} />
+              <PerformanceHiringView hrData={hrData} isAdmin={isAdmin} currentUser={currentUser} onRefreshHr={refreshHrData} />
             )}
 
             {activeTab === 'assets' && (
-              <AssetsHelpdeskView hrData={hrData} onRefreshHr={refreshHrData} />
+              <AssetsHelpdeskView hrData={hrData} isAdmin={isAdmin} currentUser={currentUser} onRefreshHr={refreshHrData} />
             )}
 
             {activeTab === 'meetings' && (
-              <MeetingsView hrData={hrData} onRefreshHr={refreshHrData} />
+              <MeetingsView hrData={hrData} isAdmin={isAdmin} currentUser={currentUser} onRefreshHr={refreshHrData} />
             )}
 
-            {activeTab === 'operations' && <OperationsCrmView />}
+            {isAdmin && activeTab === 'operations' && <OperationsCrmView />}
           </div>
 
           {/* Floating Theme Toggle (Bottom Right) */}
@@ -1193,35 +1377,40 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBackToPublicSi
               </button>
             </div>
 
-            <div style={{ marginBottom: '18px' }}>
-              <div className="adm-drawer-section-title" style={{ marginBottom: '10px', color: '#ff5121' }}>
-                Public Website CMS
+            {isAdmin && (
+              <div style={{ marginBottom: '18px' }}>
+                <div className="adm-drawer-section-title" style={{ marginBottom: '10px', color: '#ff5121' }}>
+                  Public Website CMS
+                </div>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(145px, 1fr))', gap: '10px' }}>
+                  {(['site-hero', 'site-services', 'site-work', 'site-about', 'site-studios', 'site-footer', 'site-social', 'ccm-studio'] as AdminTab[]).map((k) => (
+                    <button
+                      key={k}
+                      type="button"
+                      className={`adm-btn ${activeTab === k ? 'adm-btn-primary' : 'adm-btn-secondary'}`}
+                      style={{ justifyContent: 'flex-start', padding: '10px 12px', fontSize: '12.5px' }}
+                      onClick={() => {
+                        handleTabClick(k);
+                        setAppLauncherOpen(false);
+                      }}
+                    >
+                      <DockQuickIcon kind={k === 'ccm-studio' ? 'badge' : 'cms'} />
+                      <span>{TAB_CONFIG[k].label}</span>
+                    </button>
+                  ))}
+                </div>
               </div>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(145px, 1fr))', gap: '10px' }}>
-                {(['site-hero', 'site-services', 'site-work', 'site-about', 'site-studios', 'site-footer', 'site-social', 'ccm-studio'] as AdminTab[]).map((k) => (
-                  <button
-                    key={k}
-                    type="button"
-                    className={`adm-btn ${activeTab === k ? 'adm-btn-primary' : 'adm-btn-secondary'}`}
-                    style={{ justifyContent: 'flex-start', padding: '10px 12px', fontSize: '12.5px' }}
-                    onClick={() => {
-                      handleTabClick(k);
-                      setAppLauncherOpen(false);
-                    }}
-                  >
-                    <DockQuickIcon kind={k === 'ccm-studio' ? 'badge' : 'cms'} />
-                    <span>{TAB_CONFIG[k].label}</span>
-                  </button>
-                ))}
-              </div>
-            </div>
+            )}
 
             <div>
               <div className="adm-drawer-section-title" style={{ marginBottom: '10px', color: '#055dff' }}>
                 HROne Workforce &amp; Operations Suite
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(145px, 1fr))', gap: '10px' }}>
-                {(['dashboard', 'workforce', 'attendance', 'leaves', 'payroll', 'performance', 'assets', 'meetings', 'operations'] as AdminTab[]).map((k) => (
+                {(isAdmin
+                  ? (['dashboard', 'workforce', 'attendance', 'leaves', 'payroll', 'performance', 'assets', 'meetings', 'operations'] as AdminTab[])
+                  : MEMBER_ALLOWED_TABS
+                ).map((k) => (
                   <button
                     key={k}
                     type="button"
@@ -1283,7 +1472,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBackToPublicSi
                 </div>
               )}
 
-              {notifications.filter((n) => n.type === 'access_request' && n.status === 'pending').length > 0 && (
+              {isAdmin && notifications.filter((n) => n.type === 'access_request' && n.status === 'pending').length > 0 && (
                 <>
                   <div className="adm-drawer-section-title">
                     Access Requests ({notifications.filter((n) => n.type === 'access_request' && n.status === 'pending').length})
@@ -1301,7 +1490,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBackToPublicSi
                             )}
                           </div>
                           <div className="adm-notif-meta">
-                            <div className="adm-notif-name">{notif.name || 'New Admin Candidate'}</div>
+                            <div className="adm-notif-name">{notif.name || 'New Portal Request'}</div>
                             <div className="adm-notif-email">{notif.email}</div>
                             <div className="adm-notif-time">
                               {new Date(notif.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} • {notif.source || 'Login Request'}
@@ -1310,20 +1499,28 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBackToPublicSi
                           <span className="adm-notif-badge status-pending">Pending</span>
                         </div>
 
-                        <div className="adm-notif-actions">
+                        <div className="adm-notif-actions" style={{ flexWrap: 'wrap' }}>
                           <button
                             className="adm-btn-approve"
                             disabled={actionLoadingId === notif.id}
-                            onClick={() => handleApprove(notif.id || notif.email)}
+                            onClick={() => handleApprove(notif.id || notif.email, 'member')}
                           >
-                            {actionLoadingId === notif.id ? 'Approving...' : '✓ Approve Access'}
+                            {actionLoadingId === notif.id ? 'Approving...' : 'Approve Member'}
+                          </button>
+                          <button
+                            className="adm-btn adm-btn-primary"
+                            style={{ padding: '7px 11px', fontSize: '12px' }}
+                            disabled={actionLoadingId === notif.id}
+                            onClick={() => handleApprove(notif.id || notif.email, 'admin')}
+                          >
+                            Approve Admin
                           </button>
                           <button
                             className="adm-btn-reject"
                             disabled={actionLoadingId === notif.id}
                             onClick={() => handleReject(notif.id || notif.email)}
                           >
-                            {actionLoadingId === notif.id ? '...' : '✕ Reject'}
+                            {actionLoadingId === notif.id ? '...' : 'Reject'}
                           </button>
                         </div>
                       </div>
@@ -1374,12 +1571,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBackToPublicSi
               )}
 
               {notifications.length === 0 && (
-                <div className="adm-drawer-empty">
-                  <div className="adm-drawer-empty-icon">✓</div>
-                  <div className="adm-drawer-empty-text">No Notifications</div>
-                  <div className="adm-drawer-empty-sub">
-                    You&apos;re all caught up! System updates, HR approvals, and portal activity will appear here.
-                  </div>
+                <div className="adm-drawer-empty" style={{ padding: '24px 12px' }}>
+                  <EmptyResultState
+                    compact
+                    title="No Notifications"
+                    subtitle="You're all caught up! System updates, HR approvals, and portal activity appear here."
+                  />
                 </div>
               )}
             </div>
@@ -1446,7 +1643,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBackToPublicSi
                 />
               </div>
 
-              <div className="adm-form-group" style={{ textAlign: 'left', marginBottom: '20px' }}>
+              <div className="adm-form-group" style={{ textAlign: 'left', marginBottom: '14px' }}>
                 <label className="adm-form-label">Confirm Password</label>
                 <input
                   type="password"
@@ -1458,18 +1655,38 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBackToPublicSi
                 />
               </div>
 
+              <label
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '8px',
+                  fontSize: '12px',
+                  color: 'var(--adm-text-muted)',
+                  marginBottom: '18px',
+                  cursor: 'pointer',
+                  textAlign: 'left',
+                }}
+              >
+                <input
+                  type="checkbox"
+                  checked={dontShowPwdAgain}
+                  onChange={(e) => setDontShowPwdAgain(e.target.checked)}
+                />
+                <span>Don&apos;t show this popup again for my account</span>
+              </label>
+
               <button
                 type="submit"
                 className="adm-btn adm-btn-primary"
                 style={{ width: '100%', justifyContent: 'center', padding: '12px' }}
                 disabled={isSavingPassword}
               >
-                {isSavingPassword ? 'Saving Password...' : 'Save Admin Password'}
+                {isSavingPassword ? 'Saving Password...' : 'Save Account Password'}
               </button>
 
               <button
                 type="button"
-                onClick={() => setShowSetPasswordModal(false)}
+                onClick={handleCloseSetPasswordModal}
                 style={{
                   marginTop: '14px',
                   background: 'none',
@@ -1479,8 +1696,143 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBackToPublicSi
                   cursor: 'pointer',
                 }}
               >
-                Remind Me Later
+                {dontShowPwdAgain ? 'Skip & Close' : 'Remind Me Later'}
               </button>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* User Profile & Photo Management Modal */}
+      {showProfileModal && currentUser && (
+        <div
+          className="adm-modal-backdrop"
+          style={{ zIndex: 1250 }}
+          onClick={() => setShowProfileModal(false)}
+        >
+          <div
+            className="adm-modal-panel"
+            style={{ maxWidth: '480px', width: '100%' }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="adm-modal-header">
+              <h2>My Profile &amp; Photo</h2>
+              <button type="button" className="adm-drawer-close" onClick={() => setShowProfileModal(false)}>
+                ✕
+              </button>
+            </div>
+            <form onSubmit={handleSaveProfile}>
+              <div className="adm-modal-body" style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
+                  {profileAvatarUrl ? (
+                    <img
+                      src={getAssetDisplayUrl(profileAvatarUrl)}
+                      alt={profileName || currentUser.name}
+                      style={{
+                        width: '68px',
+                        height: '68px',
+                        borderRadius: '50%',
+                        objectFit: 'cover',
+                        border: '2px solid var(--adm-border)',
+                      }}
+                    />
+                  ) : (
+                    <div
+                      className="hr-avatar-circle"
+                      style={{ width: '68px', height: '68px', fontSize: '20px', background: '#ff5121' }}
+                    >
+                      {userInitials}
+                    </div>
+                  )}
+                  <div style={{ flex: 1 }}>
+                    <div style={{ fontSize: '14px', fontWeight: 700, color: 'var(--adm-text)' }}>
+                      {currentUser.email}
+                    </div>
+                    <div style={{ fontSize: '12px', color: 'var(--adm-text-muted)', marginBottom: '8px' }}>
+                      Role: {isAdmin ? 'Administrator' : 'Studio Member'}
+                    </div>
+                    <label
+                      className="adm-btn adm-btn-secondary"
+                      style={{ padding: '6px 12px', fontSize: '12px', cursor: 'pointer', display: 'inline-flex' }}
+                    >
+                      <span>{isUploadingAvatar ? 'Uploading Photo...' : 'Upload Profile Image'}</span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        style={{ display: 'none' }}
+                        disabled={isUploadingAvatar}
+                        onChange={handleAvatarUpload}
+                      />
+                    </label>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="adm-form-label">Display Name</label>
+                  <input
+                    className="adm-input"
+                    value={profileName}
+                    onChange={(e) => setProfileName(e.target.value)}
+                    placeholder="Your display name"
+                    required
+                  />
+                </div>
+
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
+                  <div>
+                    <label className="adm-form-label">Phone Number</label>
+                    <input
+                      className="adm-input"
+                      value={profilePhone}
+                      onChange={(e) => setProfilePhone(e.target.value)}
+                      placeholder="+91 98..."
+                    />
+                  </div>
+                  <div>
+                    <label className="adm-form-label">Role / Title</label>
+                    <input
+                      className="adm-input"
+                      value={profileDesignation}
+                      onChange={(e) => setProfileDesignation(e.target.value)}
+                      placeholder="e.g. Colorist / Producer"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="adm-form-label">Or Profile Image URL</label>
+                  <input
+                    className="adm-input"
+                    value={profileAvatarUrl}
+                    onChange={(e) => setProfileAvatarUrl(e.target.value)}
+                    placeholder="https://... or /uploads/..."
+                  />
+                </div>
+
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingTop: '6px', borderTop: '1px solid var(--adm-border)' }}>
+                  <button
+                    type="button"
+                    className="hr-link-action"
+                    onClick={() => {
+                      setShowProfileModal(false);
+                      setShowSetPasswordModal(true);
+                    }}
+                  >
+                    {currentUser.passwordSet ? 'Change Login Password' : 'Set Login Password'}
+                  </button>
+                  <span style={{ fontSize: '11.5px', color: 'var(--adm-text-muted)' }}>
+                    {currentUser.passwordSet ? 'Email + password enabled' : 'Google sign-in active'}
+                  </span>
+                </div>
+              </div>
+              <div className="adm-modal-footer">
+                <button type="button" className="adm-btn adm-btn-secondary" onClick={() => setShowProfileModal(false)}>
+                  Cancel
+                </button>
+                <button type="submit" className="adm-btn adm-btn-primary" disabled={isSavingProfile}>
+                  {isSavingProfile ? 'Saving...' : 'Save Profile'}
+                </button>
+              </div>
             </form>
           </div>
         </div>

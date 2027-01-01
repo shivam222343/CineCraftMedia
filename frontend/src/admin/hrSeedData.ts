@@ -1161,6 +1161,8 @@ export const INITIAL_HR_SNAPSHOT: HrmsStoreSnapshot = {
       authorRole: 'People & Culture Lead',
       targetEmployeeName: '',
       badge: 'Townhall',
+      imageUrl: '/media/vectorImages/WebsiteDesign.png',
+      featured: true,
       pinned: true,
       likes: 14,
       pollOptions: [],
@@ -1175,6 +1177,7 @@ export const INITIAL_HR_SNAPSHOT: HrmsStoreSnapshot = {
       authorRole: 'Executive Creative Producer',
       targetEmployeeName: 'Riya Kapoor',
       badge: 'Craft Excellence',
+      badgeImageUrl: '/media/vectorImages/badges/CraftExcellence.png',
       pinned: false,
       likes: 19,
       pollOptions: [],
@@ -1195,6 +1198,33 @@ export const INITIAL_HR_SNAPSHOT: HrmsStoreSnapshot = {
         { id: 'opt-2', label: 'Coorg Wilderness Resort & Trek', votes: 6 },
         { id: 'opt-3', label: 'Udaipur Heritage Palace Retreat', votes: 11 },
       ],
+    },
+  ],
+
+  feedImages: [
+    {
+      id: 'feed-img-web-1',
+      title: 'Website Design',
+      url: '/media/vectorImages/WebsiteDesign.png',
+      addedBy: 'Admin',
+      isDefault: true,
+    },
+    {
+      id: 'feed-img-web-2',
+      title: 'Website Design 2',
+      url: '/media/vectorImages/WebsiteDesign2.png',
+      addedBy: 'Admin',
+      isDefault: true,
+    },
+  ],
+
+  badges: [
+    {
+      id: 'badge-craft-excellence',
+      title: 'Craft Excellence',
+      url: '/media/vectorImages/badges/CraftExcellence.png',
+      addedBy: 'Admin',
+      isDefault: true,
     },
   ],
 

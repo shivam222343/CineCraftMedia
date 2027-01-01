@@ -1,15 +1,21 @@
 import jwt from 'jsonwebtoken';
 import { User } from '../models/User.js';
+import { HrEmployee } from '../models/HrmsModels.js';
 import { getIsMongoConnected } from '../config/db.js';
 import {
   isEmailApprovedAsync,
   createAccessRequest,
   getAccessRequestStatus,
   signPermanentAdminGrant,
+  getUserRoleAsync,
+  getUserPasswordInfo,
+  setUserPasswordForEmail,
+  getUserProfileInfo,
+  updateUserProfileForEmail,
+  dismissPasswordPromptForEmail,
+  normalizePortalRole,
 } from '../services/notificationService.js';
 
-// In-Memory credential store (for resilience across environments & offline fallback)
-const userPasswordStore = new Map();
 const DEFAULT_ADMIN_PASSWORD = process.env.ADMIN_DEFAULT_PASSWORD || 'Admin@12345';
 
 const signToken = (user) => {
@@ -21,7 +27,7 @@ const signToken = (user) => {
       id: user._id || user.id,
       email: user.email,
       name: user.name,
-      role: user.role || 'admin',
+      role: normalizePortalRole(user.role),
     },
     jwtSecret,
     { expiresIn }
@@ -58,17 +64,27 @@ export const googleCallback = async (req, res) => {
     }
 
     const userEmail = (user.email || '').toLowerCase().trim();
-    const token = signToken(user);
-    const permanentGrantToken = signPermanentAdminGrant(userEmail);
+    const prof = getUserProfileInfo(userEmail);
+    const resolvedRole = normalizePortalRole(user.role || (await getUserRoleAsync(userEmail)));
+    const authUser = {
+      ...user,
+      name: prof.name || user.name,
+      avatar: prof.avatar || user.avatar || '',
+      role: resolvedRole,
+    };
+    const token = signToken(authUser);
+    const permanentGrantToken = signPermanentAdminGrant(userEmail, resolvedRole);
 
-    // Set HTTP-Only Session + Permanent Admin Proof Cookies
+    // Set HTTP-Only Session + Permanent Grant Cookies
     res.cookie('cinecraft_token', token, getAuthCookieOptions());
     if (permanentGrantToken) {
       res.cookie('cinecraft_permanent_grant', permanentGrantToken, getPermanentGrantCookieOptions());
     }
 
-    const isPasswordSet = userPasswordStore.has(userEmail) || user.passwordSet === true;
-    const needsPasswordParam = !isPasswordSet ? '&needs_password=true' : '';
+    const passInfo = getUserPasswordInfo(userEmail);
+    const isPasswordSet = passInfo.hasCustomPassword || user.passwordSet === true || prof.passwordSet;
+    const dontShowPrompt = Boolean(passInfo.dontShowPasswordPrompt || user.dontShowPasswordPrompt || prof.dontShowPasswordPrompt);
+    const needsPasswordParam = !isPasswordSet && !dontShowPrompt ? '&needs_password=true' : '';
     const grantParam = permanentGrantToken ? `&grant=${encodeURIComponent(permanentGrantToken)}` : '';
 
     // Redirect to Admin Dashboard
@@ -81,15 +97,23 @@ export const googleCallback = async (req, res) => {
 export const getMe = async (req, res) => {
   try {
     const userEmail = (req.user.email || '').toLowerCase().trim();
-    let hasPassword = userPasswordStore.has(userEmail);
+    const passInfo = getUserPasswordInfo(userEmail);
+    const prof = getUserProfileInfo(userEmail);
+    let hasPassword = passInfo.hasCustomPassword || prof.passwordSet;
+    let dontShowPasswordPrompt = passInfo.dontShowPasswordPrompt || prof.dontShowPasswordPrompt;
+    let dbUser = null;
+
     if (getIsMongoConnected()) {
       try {
-        const dbUser = await User.findOne({ email: userEmail });
+        dbUser = await User.findOne({ email: userEmail });
         if (dbUser?.passwordSet) hasPassword = true;
+        if (dbUser?.dontShowPasswordPrompt) dontShowPasswordPrompt = true;
       } catch {}
     }
 
-    const permanentGrantToken = signPermanentAdminGrant(userEmail);
+    const grantCandidates = [req.cookies?.cinecraft_permanent_grant].filter(Boolean);
+    const resolvedRole = await getUserRoleAsync(userEmail, grantCandidates);
+    const permanentGrantToken = signPermanentAdminGrant(userEmail, resolvedRole);
     if (permanentGrantToken) {
       res.cookie('cinecraft_permanent_grant', permanentGrantToken, getPermanentGrantCookieOptions());
     }
@@ -100,11 +124,14 @@ export const getMe = async (req, res) => {
       user: {
         id: req.user._id || req.user.id,
         email: req.user.email,
-        name: req.user.name,
-        avatar: req.user.avatar,
-        role: req.user.role,
+        name: prof.name || dbUser?.name || req.user.name,
+        avatar: prof.avatar || dbUser?.avatar || req.user.avatar || '',
+        phone: prof.phone || dbUser?.phone || '',
+        designation: prof.designation || dbUser?.designation || '',
+        role: resolvedRole,
         lastLogin: req.user.lastLogin,
         passwordSet: hasPassword,
+        dontShowPasswordPrompt,
       },
     });
   } catch (error) {
@@ -114,7 +141,7 @@ export const getMe = async (req, res) => {
 
 export const setPassword = async (req, res) => {
   try {
-    const { password } = req.body;
+    const { password, dontShowAgain } = req.body || {};
     if (!password || password.length < 6) {
       return res.status(400).json({
         success: false,
@@ -123,13 +150,20 @@ export const setPassword = async (req, res) => {
     }
 
     const userEmail = (req.user.email || '').toLowerCase().trim();
-    userPasswordStore.set(userEmail, password);
+    const shouldDismiss = Boolean(dontShowAgain);
+    setUserPasswordForEmail(userEmail, password, shouldDismiss);
 
     if (getIsMongoConnected()) {
       try {
         await User.findOneAndUpdate(
           { email: userEmail },
-          { password, passwordSet: true },
+          {
+            $set: {
+              password,
+              passwordSet: true,
+              ...(shouldDismiss ? { dontShowPasswordPrompt: true } : {}),
+            },
+          },
           { upsert: true }
         );
       } catch (err) {
@@ -139,10 +173,121 @@ export const setPassword = async (req, res) => {
 
     res.json({
       success: true,
-      message: 'Admin account password has been set successfully.',
+      message: 'Account password saved! You can now sign in with email & password.',
+      passwordSet: true,
+      dontShowPasswordPrompt: shouldDismiss,
     });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+export const dismissPasswordPrompt = async (req, res) => {
+  try {
+    const userEmail = (req.user.email || '').toLowerCase().trim();
+    dismissPasswordPromptForEmail(userEmail);
+
+    if (getIsMongoConnected()) {
+      try {
+        await User.findOneAndUpdate(
+          { email: userEmail },
+          { $set: { dontShowPasswordPrompt: true } }
+        );
+      } catch {}
+    }
+
+    res.json({
+      success: true,
+      message: 'Password prompt preference saved.',
+      dontShowPasswordPrompt: true,
+    });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+export const updateProfile = async (req, res) => {
+  try {
+    const userEmail = (req.user.email || '').toLowerCase().trim();
+    const { name, avatar, phone, designation } = req.body || {};
+
+    const updatedProf = updateUserProfileForEmail(userEmail, {
+      ...(typeof name === 'string' && name.trim() ? { name: name.trim() } : {}),
+      ...(typeof avatar === 'string' ? { avatar } : {}),
+      ...(typeof phone === 'string' ? { phone } : {}),
+      ...(typeof designation === 'string' ? { designation } : {}),
+    });
+
+    let dbUser = null;
+    if (getIsMongoConnected()) {
+      try {
+        const updateDoc = {
+          ...(typeof name === 'string' && name.trim() ? { name: name.trim() } : {}),
+          ...(typeof avatar === 'string' ? { avatar } : {}),
+          ...(typeof phone === 'string' ? { phone } : {}),
+          ...(typeof designation === 'string' ? { designation } : {}),
+        };
+        dbUser = await User.findOneAndUpdate(
+          { email: userEmail },
+          { $set: updateDoc },
+          { new: true }
+        );
+        const empUpdates = {
+          ...(typeof avatar === 'string' ? { avatarUrl: avatar } : {}),
+          ...(typeof phone === 'string' && phone ? { phone } : {}),
+          ...(typeof name === 'string' && name.trim() ? { fullName: name.trim() } : {}),
+        };
+        if (Object.keys(empUpdates).length > 0) {
+          await HrEmployee.updateOne({ email: userEmail }, { $set: empUpdates }).catch(() => {});
+        }
+      } catch {}
+    }
+
+    const resolvedRole = await getUserRoleAsync(userEmail, [req.cookies?.cinecraft_permanent_grant].filter(Boolean));
+    return res.json({
+      success: true,
+      message: 'Profile updated successfully.',
+      user: {
+        id: dbUser?._id?.toString() || req.user.id || `user-${userEmail}`,
+        email: userEmail,
+        name: updatedProf?.name || dbUser?.name || req.user.name,
+        avatar: typeof updatedProf?.avatar === 'string' ? updatedProf.avatar : (dbUser?.avatar || req.user.avatar || ''),
+        phone: updatedProf?.phone || dbUser?.phone || '',
+        designation: updatedProf?.designation || dbUser?.designation || '',
+        role: resolvedRole,
+        passwordSet: Boolean(updatedProf?.passwordSet || dbUser?.passwordSet),
+        dontShowPasswordPrompt: Boolean(updatedProf?.dontShowPasswordPrompt || dbUser?.dontShowPasswordPrompt),
+      },
+    });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+export const uploadProfileAvatar = async (req, res) => {
+  try {
+    if (!req.file) {
+      return res.status(400).json({ success: false, message: 'No image file uploaded.' });
+    }
+    const userEmail = (req.user.email || '').toLowerCase().trim();
+    const avatarUrl = `/uploads/${req.file.filename}`;
+
+    updateUserProfileForEmail(userEmail, { avatar: avatarUrl });
+
+    if (getIsMongoConnected()) {
+      try {
+        await User.findOneAndUpdate({ email: userEmail }, { $set: { avatar: avatarUrl } });
+        await HrEmployee.updateOne({ email: userEmail }, { $set: { avatarUrl } }).catch(() => {});
+      } catch {}
+    }
+
+    return res.json({
+      success: true,
+      avatar: avatarUrl,
+      message: 'Profile photo updated.',
+    });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: err.message });
   }
 };
 
@@ -184,26 +329,44 @@ export const devAdminLogin = async (req, res) => {
       });
     }
 
-    let storedPassword = userPasswordStore.get(targetEmail) || DEFAULT_ADMIN_PASSWORD;
-    let isPasswordSet = userPasswordStore.has(targetEmail);
+    const passInfo = getUserPasswordInfo(targetEmail);
+    const prof = getUserProfileInfo(targetEmail);
+    let storedPassword = passInfo.password;
+    let isPasswordSet = passInfo.hasCustomPassword || prof.passwordSet;
+    let dontShowPasswordPrompt = passInfo.dontShowPasswordPrompt || prof.dontShowPasswordPrompt;
+    const resolvedRole = await getUserRoleAsync(targetEmail, grantCandidates);
 
     let user = null;
     if (getIsMongoConnected()) {
       try {
         user = await User.findOne({ email: targetEmail });
         if (user) {
-          if (user.password) {
+          if (user.isActive === false) {
+            return res.status(403).json({
+              success: false,
+              message: 'Your portal account has been deactivated by an administrator.',
+            });
+          }
+          if (user.password && (user.passwordSet || !passInfo.hasCustomPassword)) {
             storedPassword = user.password;
-            isPasswordSet = user.passwordSet || true;
+            isPasswordSet = Boolean(user.passwordSet || passInfo.hasCustomPassword);
+          }
+          if (user.dontShowPasswordPrompt) {
+            dontShowPasswordPrompt = true;
+          }
+          if (normalizePortalRole(user.role) !== resolvedRole) {
+            user.role = resolvedRole;
+            await user.save().catch(() => {});
           }
         } else {
           user = await User.create({
             email: targetEmail,
-            name: targetEmail.split('@')[0].toUpperCase(),
-            role: 'admin',
+            name: prof.name || targetEmail.split('@')[0].toUpperCase(),
+            role: resolvedRole,
             password: storedPassword,
-            passwordSet: false,
-            avatar: '',
+            passwordSet: isPasswordSet,
+            dontShowPasswordPrompt,
+            avatar: prof.avatar || '',
             lastLogin: new Date(),
           });
         }
@@ -220,7 +383,7 @@ export const devAdminLogin = async (req, res) => {
     if (!passwordMatches) {
       return res.status(401).json({
         success: false,
-        message: 'Invalid password. Please enter your authorized admin password.',
+        message: 'Invalid password. Please enter your authorized portal password.',
       });
     }
 
@@ -229,15 +392,16 @@ export const devAdminLogin = async (req, res) => {
       user = {
         _id: `user-${targetEmail}`,
         email: targetEmail,
-        name: targetEmail.split('@')[0].toUpperCase(),
-        role: 'admin',
+        name: prof.name || targetEmail.split('@')[0].toUpperCase(),
+        role: resolvedRole,
         passwordSet: isPasswordSet,
-        avatar: '',
+        dontShowPasswordPrompt,
+        avatar: prof.avatar || '',
       };
     }
 
-    const token = signToken(user);
-    const issuedGrant = signPermanentAdminGrant(targetEmail);
+    const token = signToken({ ...user, name: prof.name || user.name, role: resolvedRole });
+    const issuedGrant = signPermanentAdminGrant(targetEmail, resolvedRole);
 
     res.cookie('cinecraft_token', token, getAuthCookieOptions());
     if (issuedGrant) {
@@ -251,10 +415,13 @@ export const devAdminLogin = async (req, res) => {
       user: {
         id: user._id,
         email: user.email,
-        name: user.name,
-        role: user.role,
-        avatar: user.avatar,
+        name: prof.name || user.name,
+        role: resolvedRole,
+        avatar: prof.avatar || user.avatar || '',
+        phone: prof.phone || user.phone || '',
+        designation: prof.designation || user.designation || '',
         passwordSet: isPasswordSet,
+        dontShowPasswordPrompt,
       },
     });
   } catch (error) {
@@ -293,16 +460,22 @@ export const requestAccess = async (req, res) => {
         } catch {}
       }
 
+      const resolvedRole = await getUserRoleAsync(cleanEmail, grantCandidates);
+      const passInfo = getUserPasswordInfo(cleanEmail);
+      const prof = getUserProfileInfo(cleanEmail);
       const user = {
         id: dbUser?._id?.toString() || `user-${cleanEmail}`,
         email: cleanEmail,
-        name: dbUser?.name || name || cleanEmail.split('@')[0].toUpperCase(),
-        role: dbUser?.role || 'admin',
-        avatar: dbUser?.avatar || '',
-        passwordSet: Boolean(dbUser?.passwordSet || userPasswordStore.has(cleanEmail)),
+        name: prof.name || dbUser?.name || name || cleanEmail.split('@')[0].toUpperCase(),
+        role: resolvedRole,
+        avatar: prof.avatar || dbUser?.avatar || '',
+        phone: prof.phone || dbUser?.phone || '',
+        designation: prof.designation || dbUser?.designation || '',
+        passwordSet: Boolean(dbUser?.passwordSet || passInfo.hasCustomPassword || prof.passwordSet),
+        dontShowPasswordPrompt: Boolean(dbUser?.dontShowPasswordPrompt || passInfo.dontShowPasswordPrompt),
       };
       const token = signToken(user);
-      const issuedGrant = signPermanentAdminGrant(cleanEmail);
+      const issuedGrant = signPermanentAdminGrant(cleanEmail, resolvedRole);
       res.cookie('cinecraft_token', token, getAuthCookieOptions());
       if (issuedGrant) {
         res.cookie('cinecraft_permanent_grant', issuedGrant, getPermanentGrantCookieOptions());
@@ -313,7 +486,7 @@ export const requestAccess = async (req, res) => {
         token,
         permanentGrantToken: issuedGrant,
         user,
-        message: 'This email is already an authorized administrator.',
+        message: 'This email is already an authorized portal user.',
       });
     }
 
@@ -362,16 +535,22 @@ export const checkRequestStatus = async (req, res) => {
         } catch {}
       }
 
+      const resolvedRole = await getUserRoleAsync(cleanEmail, grantCandidates);
+      const passInfo = getUserPasswordInfo(cleanEmail);
+      const prof = getUserProfileInfo(cleanEmail);
       user = {
         id: dbUser?._id?.toString() || `user-${cleanEmail}`,
         email: cleanEmail,
-        name: dbUser?.name || result.request?.name || cleanEmail.split('@')[0].toUpperCase(),
-        role: dbUser?.role || 'admin',
-        avatar: dbUser?.avatar || result.request?.avatar || '',
-        passwordSet: Boolean(dbUser?.passwordSet || userPasswordStore.has(cleanEmail)),
+        name: prof.name || dbUser?.name || result.request?.name || cleanEmail.split('@')[0].toUpperCase(),
+        role: resolvedRole,
+        avatar: prof.avatar || dbUser?.avatar || result.request?.avatar || '',
+        phone: prof.phone || dbUser?.phone || '',
+        designation: prof.designation || dbUser?.designation || '',
+        passwordSet: Boolean(dbUser?.passwordSet || passInfo.hasCustomPassword || prof.passwordSet),
+        dontShowPasswordPrompt: Boolean(dbUser?.dontShowPasswordPrompt || passInfo.dontShowPasswordPrompt),
       };
       token = signToken(user);
-      issuedGrant = signPermanentAdminGrant(cleanEmail);
+      issuedGrant = signPermanentAdminGrant(cleanEmail, resolvedRole);
       res.cookie('cinecraft_token', token, getAuthCookieOptions());
       if (issuedGrant) {
         res.cookie('cinecraft_permanent_grant', issuedGrant, getPermanentGrantCookieOptions());

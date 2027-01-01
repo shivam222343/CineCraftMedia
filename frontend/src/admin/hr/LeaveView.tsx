@@ -1,21 +1,35 @@
 import React, { useState } from 'react';
+import type { AdminUser } from '../types';
 import type { HrmsStoreSnapshot, LeaveType } from '../hrTypes';
 import { hrApi } from '../hrApi';
+import { EmptyResultState } from './AdminVectors';
 
 interface LeaveViewProps {
   hrData: HrmsStoreSnapshot;
+  isAdmin?: boolean;
+  currentUser?: AdminUser | null;
   onRefreshHr: () => Promise<void>;
 }
 
-export const LeaveView: React.FC<LeaveViewProps> = ({ hrData, onRefreshHr }) => {
+export const LeaveView: React.FC<LeaveViewProps> = ({
+  hrData,
+  isAdmin = true,
+  currentUser,
+  onRefreshHr,
+}) => {
   const [subTab, setSubTab] = useState<'requests' | 'balances' | 'policies' | 'holidays'>('requests');
   const [statusFilter, setStatusFilter] = useState('All');
   const [showApplyModal, setShowApplyModal] = useState(false);
   const [showHolidayModal, setShowHolidayModal] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
+  const myEmp = currentUser
+    ? hrData.employees.find((e) => e.email.toLowerCase() === currentUser.email.toLowerCase()) ||
+      hrData.employees[0]
+    : hrData.employees[0];
+
   const [applyForm, setApplyForm] = useState({
-    employeeId: hrData.employees[0]?.id || '',
+    employeeId: myEmp?.id || hrData.employees[0]?.id || '',
     leaveType: 'Casual Leave' as LeaveType,
     fromDate: new Date().toISOString().split('T')[0],
     toDate: new Date().toISOString().split('T')[0],
@@ -33,7 +47,7 @@ export const LeaveView: React.FC<LeaveViewProps> = ({ hrData, onRefreshHr }) => 
 
   const notify = (msg: string) => {
     setToast(msg);
-    setTimeout(() => setToast(null), 3200);
+    setTimeout(() => setToast(null), 1800);
   };
 
   const filteredLeaves = hrData.leaves.filter((l) => statusFilter === 'All' || l.status === statusFilter);
@@ -78,9 +92,11 @@ export const LeaveView: React.FC<LeaveViewProps> = ({ hrData, onRefreshHr }) => 
           <p>HROne Leave Engine — approve team leave requests, track employee leave ledgers, policies & studio holidays.</p>
         </div>
         <div className="adm-topbar-actions">
-          <button className="adm-btn adm-btn-secondary" onClick={() => setShowHolidayModal(true)}>
-            + Add Holiday
-          </button>
+          {isAdmin && (
+            <button className="adm-btn adm-btn-secondary" onClick={() => setShowHolidayModal(true)}>
+              + Add Holiday
+            </button>
+          )}
           <button className="adm-btn adm-btn-primary" onClick={() => setShowApplyModal(true)}>
             + Apply Leave
           </button>
@@ -134,67 +150,83 @@ export const LeaveView: React.FC<LeaveViewProps> = ({ hrData, onRefreshHr }) => 
                   </tr>
                 </thead>
                 <tbody>
-                  {filteredLeaves.map((lv) => (
-                    <tr key={lv.id}>
-                      <td>
-                        <strong>{lv.employeeName}</strong>
-                        <div style={{ fontSize: '11.5px', color: 'var(--adm-text-muted)' }}>
-                          {lv.employeeCode} • {lv.department}
-                        </div>
-                      </td>
-                      <td>
-                        <span className="hr-kpi-pill blue">{lv.leaveType}</span>
-                      </td>
-                      <td>
-                        <div>
-                          {lv.fromDate} → {lv.toDate}
-                        </div>
-                        <div style={{ fontSize: '11.5px', color: 'var(--adm-text-muted)' }}>{lv.days} Day(s)</div>
-                      </td>
-                      <td style={{ maxWidth: '280px' }}>{lv.reason}</td>
-                      <td>
-                        <span
-                          className={`hr-kpi-pill ${
-                            lv.status === 'Approved' ? 'green' : lv.status === 'Rejected' ? 'red' : 'amber'
-                          }`}
-                        >
-                          {lv.status}
-                        </span>
-                      </td>
-                      <td>
-                        {lv.status === 'Pending' ? (
-                          <div style={{ display: 'flex', gap: '6px' }}>
-                            <button
-                              className="adm-btn-approve"
-                              style={{ padding: '5px 10px', fontSize: '12px' }}
-                              onClick={async () => {
-                                await hrApi.decideLeave(lv.id, 'Approved', 'Approved by HR');
-                                await onRefreshHr();
-                                notify(`Approved ${lv.leaveType} for ${lv.employeeName}`);
-                              }}
-                            >
-                              ✓ Approve
-                            </button>
-                            <button
-                              className="adm-btn-reject"
-                              style={{ padding: '5px 10px', fontSize: '12px' }}
-                              onClick={async () => {
-                                await hrApi.decideLeave(lv.id, 'Rejected', 'Schedule conflict');
-                                await onRefreshHr();
-                                notify(`Rejected leave for ${lv.employeeName}`);
-                              }}
-                            >
-                              ✕
-                            </button>
-                          </div>
-                        ) : (
-                          <span style={{ fontSize: '11.5px', color: 'var(--adm-text-subtle)' }}>
-                            {lv.reviewedBy ? `By ${lv.reviewedBy}` : 'Processed'}
-                          </span>
-                        )}
+                  {filteredLeaves.length === 0 ? (
+                    <tr>
+                      <td colSpan={6}>
+                        <EmptyResultState
+                          compact
+                          title="No leave requests"
+                          subtitle="No leave requests match this status filter."
+                        />
                       </td>
                     </tr>
-                  ))}
+                  ) : (
+                    filteredLeaves.map((lv) => (
+                      <tr key={lv.id}>
+                        <td>
+                          <strong>{lv.employeeName}</strong>
+                          <div style={{ fontSize: '11.5px', color: 'var(--adm-text-muted)' }}>
+                            {lv.employeeCode} • {lv.department}
+                          </div>
+                        </td>
+                        <td>
+                          <span className="hr-kpi-pill blue">{lv.leaveType}</span>
+                        </td>
+                        <td>
+                          <div>
+                            {lv.fromDate} → {lv.toDate}
+                          </div>
+                          <div style={{ fontSize: '11.5px', color: 'var(--adm-text-muted)' }}>{lv.days} Day(s)</div>
+                        </td>
+                        <td style={{ maxWidth: '280px' }}>{lv.reason}</td>
+                        <td>
+                          <span
+                            className={`hr-kpi-pill ${
+                              lv.status === 'Approved' ? 'green' : lv.status === 'Rejected' ? 'red' : 'amber'
+                            }`}
+                          >
+                            {lv.status}
+                          </span>
+                        </td>
+                        <td>
+                          {lv.status === 'Pending' && isAdmin ? (
+                            <div style={{ display: 'flex', gap: '6px' }}>
+                              <button
+                                className="adm-btn-approve"
+                                style={{ padding: '5px 10px', fontSize: '12px' }}
+                                onClick={async () => {
+                                  await hrApi.decideLeave(lv.id, 'Approved', 'Approved by HR');
+                                  await onRefreshHr();
+                                  notify(`Approved ${lv.leaveType} for ${lv.employeeName}`);
+                                }}
+                              >
+                                ✓ Approve
+                              </button>
+                              <button
+                                className="adm-btn-reject"
+                                style={{ padding: '5px 10px', fontSize: '12px' }}
+                                onClick={async () => {
+                                  await hrApi.decideLeave(lv.id, 'Rejected', 'Schedule conflict');
+                                  await onRefreshHr();
+                                  notify(`Rejected leave for ${lv.employeeName}`);
+                                }}
+                              >
+                                ✕
+                              </button>
+                            </div>
+                          ) : (
+                            <span style={{ fontSize: '11.5px', color: 'var(--adm-text-subtle)' }}>
+                              {lv.status === 'Pending'
+                                ? 'Awaiting HR'
+                                : lv.reviewedBy
+                                ? `By ${lv.reviewedBy}`
+                                : 'Processed'}
+                            </span>
+                          )}
+                        </td>
+                      </tr>
+                    ))
+                  )}
                 </tbody>
               </table>
             </div>
@@ -218,8 +250,8 @@ export const LeaveView: React.FC<LeaveViewProps> = ({ hrData, onRefreshHr }) => 
                 </tr>
               </thead>
               <tbody>
-                {hrData.employees.map((emp) => {
-                  const b = emp.leaveBalances;
+                {(isAdmin ? hrData.employees : hrData.employees.filter((e) => e.id === myEmp?.id)).map((emp) => {
+                  const b = emp.leaveBalances || { casual: 0, sick: 0, earned: 0, compOff: 0 };
                   const total = b.casual + b.sick + b.earned + b.compOff;
                   return (
                     <tr key={emp.id}>
@@ -293,17 +325,21 @@ export const LeaveView: React.FC<LeaveViewProps> = ({ hrData, onRefreshHr }) => 
                     </td>
                     <td>{hol.locations}</td>
                     <td>
-                      <button
-                        className="adm-btn adm-btn-outline-danger"
-                        style={{ padding: '4px 10px', fontSize: '11.5px' }}
-                        onClick={async () => {
-                          await hrApi.deleteHoliday(hol.id);
-                          await onRefreshHr();
-                          notify(`Removed holiday ${hol.name}`);
-                        }}
-                      >
-                        Remove
-                      </button>
+                      {isAdmin ? (
+                        <button
+                          className="adm-btn adm-btn-outline-danger"
+                          style={{ padding: '4px 10px', fontSize: '11.5px' }}
+                          onClick={async () => {
+                            await hrApi.deleteHoliday(hol.id);
+                            await onRefreshHr();
+                            notify(`Removed holiday ${hol.name}`);
+                          }}
+                        >
+                          Remove
+                        </button>
+                      ) : (
+                        <span style={{ fontSize: '11.5px', color: 'var(--adm-text-subtle)' }}>Studio Off</span>
+                      )}
                     </td>
                   </tr>
                 ))}
@@ -318,7 +354,7 @@ export const LeaveView: React.FC<LeaveViewProps> = ({ hrData, onRefreshHr }) => 
         <div className="adm-modal-backdrop" onClick={() => setShowApplyModal(false)}>
           <div className="adm-modal-panel" style={{ maxWidth: '500px' }} onClick={(e) => e.stopPropagation()}>
             <div className="adm-modal-header">
-              <h2>Apply Leave on Behalf / Employee</h2>
+              <h2>{isAdmin ? 'Apply Leave on Behalf / Employee' : 'Apply for Leave'}</h2>
               <button className="adm-drawer-close" onClick={() => setShowApplyModal(false)}>
                 ✕
               </button>
@@ -330,9 +366,10 @@ export const LeaveView: React.FC<LeaveViewProps> = ({ hrData, onRefreshHr }) => 
                   <select
                     className="adm-select"
                     value={applyForm.employeeId}
+                    disabled={!isAdmin}
                     onChange={(e) => setApplyForm({ ...applyForm, employeeId: e.target.value })}
                   >
-                    {hrData.employees.map((emp) => (
+                    {(isAdmin ? hrData.employees : hrData.employees.filter((e) => e.id === myEmp?.id)).map((emp) => (
                       <option key={emp.id} value={emp.id}>
                         {emp.fullName} ({emp.employeeCode})
                       </option>

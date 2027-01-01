@@ -1,9 +1,13 @@
 import React, { useState } from 'react';
+import type { AdminUser } from '../types';
 import type { HrmsStoreSnapshot, HrAppraisal, CandidateStage } from '../hrTypes';
 import { hrApi } from '../hrApi';
+import { EmptyResultState, OpenMoji } from './AdminVectors';
 
 interface PerformanceHiringViewProps {
   hrData: HrmsStoreSnapshot;
+  isAdmin?: boolean;
+  currentUser?: AdminUser | null;
   onRefreshHr: () => Promise<void>;
 }
 
@@ -16,7 +20,12 @@ const ATS_STAGES: CandidateStage[] = [
   'Hired',
 ];
 
-export const PerformanceHiringView: React.FC<PerformanceHiringViewProps> = ({ hrData, onRefreshHr }) => {
+export const PerformanceHiringView: React.FC<PerformanceHiringViewProps> = ({
+  hrData,
+  isAdmin = true,
+  currentUser,
+  onRefreshHr,
+}) => {
   const [subTab, setSubTab] = useState<'okrs' | 'appraisals' | 'ats' | 'jobs'>('okrs');
   const [toast, setToast] = useState<string | null>(null);
 
@@ -59,7 +68,7 @@ export const PerformanceHiringView: React.FC<PerformanceHiringViewProps> = ({ hr
 
   const notify = (msg: string) => {
     setToast(msg);
-    setTimeout(() => setToast(null), 3200);
+    setTimeout(() => setToast(null), 1800);
   };
 
   const handleCreateGoal = async (e: React.FormEvent) => {
@@ -120,18 +129,24 @@ export const PerformanceHiringView: React.FC<PerformanceHiringViewProps> = ({ hr
     <div className="adm-view-container">
       <div className="adm-view-header">
         <div className="adm-view-title">
-          <h1>Performance (PMS) & Talent Acquisition (ATS)</h1>
-          <p>HROne Growth & Recruitment — manage OKRs/KRAs, appraisal increments, interview pipelines & 1-click hire onboarding.</p>
+          <h1>{isAdmin ? 'Performance (PMS) & Talent Acquisition (ATS)' : 'My Goals, Appraisals & Internal Referrals'}</h1>
+          <p>
+            {isAdmin
+              ? 'HROne Growth & Recruitment — manage OKRs/KRAs, appraisal increments, interview pipelines & 1-click hire onboarding.'
+              : 'Update your OKR milestones, view appraisal status, and refer talent for open studio roles.'}
+          </p>
         </div>
         <div className="adm-topbar-actions">
           <button className="adm-btn adm-btn-secondary" onClick={() => setShowGoalModal(true)}>
-            + Assign OKR / Goal
+            + Add OKR / Goal
           </button>
-          <button className="adm-btn adm-btn-secondary" onClick={() => setShowJobModal(true)}>
-            + Open Requisition
-          </button>
+          {isAdmin && (
+            <button className="adm-btn adm-btn-secondary" onClick={() => setShowJobModal(true)}>
+              + Open Requisition
+            </button>
+          )}
           <button className="adm-btn adm-btn-primary" onClick={() => setShowCandModal(true)}>
-            + Add Candidate
+            {isAdmin ? '+ Add Candidate' : '+ Refer Candidate'}
           </button>
         </div>
       </div>
@@ -145,11 +160,13 @@ export const PerformanceHiringView: React.FC<PerformanceHiringViewProps> = ({ hr
         <button className={`adm-tab-btn ${subTab === 'appraisals' ? 'active' : ''}`} onClick={() => setSubTab('appraisals')}>
           Appraisal Cycles ({hrData.appraisals.length})
         </button>
-        <button className={`adm-tab-btn ${subTab === 'ats' ? 'active' : ''}`} onClick={() => setSubTab('ats')}>
-          Candidate Pipeline Kanban ({hrData.candidates.length})
-        </button>
+        {isAdmin && (
+          <button className={`adm-tab-btn ${subTab === 'ats' ? 'active' : ''}`} onClick={() => setSubTab('ats')}>
+            Candidate Pipeline Kanban ({hrData.candidates.length})
+          </button>
+        )}
         <button className={`adm-tab-btn ${subTab === 'jobs' ? 'active' : ''}`} onClick={() => setSubTab('jobs')}>
-          Job Requisitions ({hrData.jobs.length})
+          {isAdmin ? `Job Requisitions (${hrData.jobs.length})` : `Open Roles & IJP (${hrData.jobs.length})`}
         </button>
       </div>
 
@@ -238,24 +255,35 @@ export const PerformanceHiringView: React.FC<PerformanceHiringViewProps> = ({ hr
                       <span className="hr-kpi-pill blue">{ap.status}</span>
                     </td>
                     <td>
-                      <button
-                        className="adm-btn adm-btn-secondary"
-                        style={{ padding: '5px 12px', fontSize: '12px' }}
-                        onClick={() => setEditingAppraisal(ap)}
-                      >
-                        Calibrate
-                      </button>
+                      {isAdmin ? (
+                        <button
+                          className="adm-btn adm-btn-secondary"
+                          style={{ padding: '5px 12px', fontSize: '12px' }}
+                          onClick={() => setEditingAppraisal(ap)}
+                        >
+                          Calibrate
+                        </button>
+                      ) : (
+                        <span style={{ fontSize: '11.5px', color: 'var(--adm-text-muted)' }}>Reviewed by HR</span>
+                      )}
                     </td>
                   </tr>
                 ))}
+                {hrData.appraisals.length === 0 && (
+                  <tr>
+                    <td colSpan={6}>
+                      <EmptyResultState compact title="No appraisals yet" subtitle="Your appraisal cycle reviews will appear here." />
+                    </td>
+                  </tr>
+                )}
               </tbody>
             </table>
           </div>
         </div>
       )}
 
-      {/* TAB 3: ATS CANDIDATE KANBAN */}
-      {subTab === 'ats' && (
+      {/* TAB 3: ATS CANDIDATE KANBAN (ADMIN ONLY) */}
+      {isAdmin && subTab === 'ats' && (
         <div className="hr-kanban-board">
           {ATS_STAGES.map((stage) => {
             const stageCandidates = hrData.candidates.filter((c) => c.stage === stage);
@@ -275,8 +303,12 @@ export const PerformanceHiringView: React.FC<PerformanceHiringViewProps> = ({ hr
                       <div style={{ fontSize: '11.5px', color: 'var(--adm-primary)', marginTop: '2px' }}>
                         {cand.jobTitle}
                       </div>
-                      <div style={{ fontSize: '11px', color: 'var(--adm-text-muted)', marginTop: '6px' }}>
-                        {cand.experienceYears}y exp • {cand.currentCompany || 'Portfolio Candidate'} • ⭐ {cand.rating}/5
+                      <div style={{ fontSize: '11px', color: 'var(--adm-text-muted)', marginTop: '6px', display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '4px' }}>
+                        <span>{cand.experienceYears}y exp • {cand.currentCompany || 'Portfolio Candidate'} •</span>
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '3px' }}>
+                          <OpenMoji hex="2B50" size={13} />
+                          {cand.rating}/5
+                        </span>
                       </div>
                       <div style={{ fontSize: '11px', color: 'var(--adm-text-subtle)', marginTop: '4px' }}>
                         Exp CTC: ₹{Math.round(cand.expectedCtc / 100000)}L • NP: {cand.noticePeriodDays}d
@@ -303,7 +335,7 @@ export const PerformanceHiringView: React.FC<PerformanceHiringViewProps> = ({ hr
                             onClick={async () => {
                               const newEmp = await hrApi.convertCandidateToEmployee(cand);
                               await onRefreshHr();
-                              notify(`🎉 Hired ${cand.name} & created Employee ${newEmp.employeeCode}!`);
+                              notify(`Hired ${cand.name} & created Employee ${newEmp.employeeCode}!`);
                             }}
                           >
                             ✓ Hire & Onboard
@@ -340,24 +372,32 @@ export const PerformanceHiringView: React.FC<PerformanceHiringViewProps> = ({ hr
                 </tr>
               </thead>
               <tbody>
-                {hrData.jobs.map((job) => (
-                  <tr key={job.id}>
-                    <td>
-                      <strong>{job.title}</strong>
-                      <div style={{ fontSize: '11.5px', color: 'var(--adm-primary)' }}>{job.jobCode}</div>
-                    </td>
-                    <td>
-                      <div>{job.department}</div>
-                      <div style={{ fontSize: '11.5px', color: 'var(--adm-text-muted)' }}>{job.location}</div>
-                    </td>
-                    <td>{job.openings} Position(s)</td>
-                    <td style={{ fontWeight: 600 }}>{job.salaryRange}</td>
-                    <td>{job.hiringManager}</td>
-                    <td>
-                      <span className={`hr-kpi-pill ${job.status === 'Open' ? 'green' : 'amber'}`}>{job.status}</span>
+                {hrData.jobs.length === 0 ? (
+                  <tr>
+                    <td colSpan={6}>
+                      <EmptyResultState compact title="No open positions" subtitle="No job requisitions match your query." />
                     </td>
                   </tr>
-                ))}
+                ) : (
+                  hrData.jobs.map((job) => (
+                    <tr key={job.id}>
+                      <td>
+                        <strong>{job.title}</strong>
+                        <div style={{ fontSize: '11.5px', color: 'var(--adm-primary)' }}>{job.jobCode}</div>
+                      </td>
+                      <td>
+                        <div>{job.department}</div>
+                        <div style={{ fontSize: '11.5px', color: 'var(--adm-text-muted)' }}>{job.location}</div>
+                      </td>
+                      <td>{job.openings} Position(s)</td>
+                      <td style={{ fontWeight: 600 }}>{job.salaryRange}</td>
+                      <td>{job.hiringManager}</td>
+                      <td>
+                        <span className={`hr-kpi-pill ${job.status === 'Open' ? 'green' : 'amber'}`}>{job.status}</span>
+                      </td>
+                    </tr>
+                  ))
+                )}
               </tbody>
             </table>
           </div>
@@ -376,8 +416,22 @@ export const PerformanceHiringView: React.FC<PerformanceHiringViewProps> = ({ hr
               <div className="adm-modal-body" style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
                 <div>
                   <label className="adm-form-label">Employee</label>
-                  <select className="adm-select" value={goalForm.employeeId} onChange={(e) => setGoalForm({ ...goalForm, employeeId: e.target.value })}>
-                    {hrData.employees.map((e) => <option key={e.id} value={e.id}>{e.fullName}</option>)}
+                  <select
+                    className="adm-select"
+                    value={goalForm.employeeId}
+                    disabled={!isAdmin}
+                    onChange={(e) => setGoalForm({ ...goalForm, employeeId: e.target.value })}
+                  >
+                    {(isAdmin
+                      ? hrData.employees
+                      : hrData.employees.filter((e) =>
+                          currentUser?.email ? e.email.toLowerCase() === currentUser.email.toLowerCase() : true
+                        )
+                    ).map((e) => (
+                      <option key={e.id} value={e.id}>
+                        {e.fullName}
+                      </option>
+                    ))}
                   </select>
                 </div>
                 <div>

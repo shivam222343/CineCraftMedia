@@ -2,7 +2,11 @@ import jwt from 'jsonwebtoken';
 import mongoose from 'mongoose';
 import { User } from '../models/User.js';
 import { getIsMongoConnected } from '../config/db.js';
-import { isEmailApprovedAsync, signPermanentAdminGrant } from '../services/notificationService.js';
+import {
+  isEmailApprovedAsync,
+  getUserRoleAsync,
+  signPermanentAdminGrant,
+} from '../services/notificationService.js';
 
 export const requireAuth = async (req, res, next) => {
   try {
@@ -18,7 +22,7 @@ export const requireAuth = async (req, res, next) => {
     if (!token) {
       return res.status(401).json({
         success: false,
-        message: 'Authentication token missing. Please sign in via Google OAuth.',
+        message: 'Authentication token missing. Please sign in.',
       });
     }
 
@@ -42,7 +46,7 @@ export const requireAuth = async (req, res, next) => {
     }
 
     if (!user) {
-      user = decoded;
+      user = { ...decoded };
     }
 
     if (!user) {
@@ -52,20 +56,23 @@ export const requireAuth = async (req, res, next) => {
     if (user.isActive === false) {
       return res.status(403).json({
         success: false,
-        message: 'Admin account is deactivated. Please contact an administrator.',
+        message: 'Portal account is deactivated. Please contact an administrator.',
       });
     }
 
-    // Durable RBAC check: ALLOWED_ADMIN_EMAILS, DB approved admin User, DB AccessRequest, Redis, disk store, or signed permanent grant
     const userEmail = (user.email || decodedEmail || '').toLowerCase().trim();
     const grantCandidates = [
       req.cookies?.cinecraft_permanent_grant,
       req.headers['x-admin-grant'],
     ].filter(Boolean);
 
-    // If caller holds a valid, server-signed session token with admin/superadmin role and isn't explicitly deactivated, include self-verified proof across stateless restarts
-    if (decoded && (decoded.role === 'admin' || decoded.role === 'superadmin') && userEmail === decodedEmail) {
-      const synthesizedGrant = signPermanentAdminGrant(decodedEmail);
+    // If caller holds a valid server-signed session token, preserve granted role proof across stateless restarts
+    if (
+      decoded &&
+      ['admin', 'superadmin', 'member', 'editor'].includes(decoded.role) &&
+      userEmail === decodedEmail
+    ) {
+      const synthesizedGrant = signPermanentAdminGrant(decodedEmail, decoded.role);
       if (synthesizedGrant) grantCandidates.push(synthesizedGrant);
     }
 
@@ -76,6 +83,14 @@ export const requireAuth = async (req, res, next) => {
         success: false,
         message: `Forbidden: Email ${user.email || decodedEmail} is not authorized. An active administrator must approve access.`,
       });
+    }
+
+    // Always attach latest persisted role ('admin' | 'member')
+    const liveRole = await getUserRoleAsync(userEmail, grantCandidates);
+    if (typeof user.set === 'function') {
+      user.role = liveRole;
+    } else {
+      user = { ...user, role: liveRole };
     }
 
     req.user = user;
@@ -94,6 +109,19 @@ export const requireAdmin = (req, res, next) => {
     return res.status(403).json({
       success: false,
       message: 'Access denied: Requires Admin privileges.',
+    });
+  }
+  next();
+};
+
+export const requireMemberOrAdmin = (req, res, next) => {
+  if (
+    !req.user ||
+    !['admin', 'superadmin', 'member', 'editor'].includes(req.user.role)
+  ) {
+    return res.status(403).json({
+      success: false,
+      message: 'Access denied: Requires Portal membership.',
     });
   }
   next();

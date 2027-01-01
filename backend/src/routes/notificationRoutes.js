@@ -4,6 +4,9 @@ import {
   markRead,
   approveRequest,
   rejectRequest,
+  getPortalUsers,
+  createPortalUser,
+  updatePortalUserRole,
 } from '../controllers/notificationController.js';
 import { requireAuth, requireAdmin } from '../middleware/auth.js';
 
@@ -15,5 +18,10 @@ router.get('/notifications', getNotifications);
 router.post('/notifications/mark-read', markRead);
 router.post('/notifications/approve', approveRequest);
 router.post('/notifications/reject', rejectRequest);
+
+// Portal Users & Role Management (Admin Only)
+router.get('/users', getPortalUsers);
+router.post('/users', createPortalUser);
+router.patch('/users/role', updatePortalUserRole);
 
 export default router;

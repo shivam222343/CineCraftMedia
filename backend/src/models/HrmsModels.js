@@ -42,6 +42,7 @@ const employeeSchema = new mongoose.Schema(
     shiftId: { type: String, default: 'shift-general' },
     shiftName: { type: String, default: 'Studio General (09:30 - 18:30)' },
     avatarColor: { type: String, default: '#ff5121' },
+    avatarUrl: { type: String, default: '' },
     bankDetails: {
       bankName: { type: String, default: 'HDFC Bank' },
       accountNumber: { type: String, default: '' },
@@ -416,9 +417,14 @@ const announcementSchema = new mongoose.Schema(
     title: { type: String, required: true },
     content: { type: String, required: true },
     authorName: { type: String, default: 'People & Culture Team' },
+    authorEmail: { type: String, default: '' },
+    authorAvatar: { type: String, default: '' },
     authorRole: { type: String, default: 'HR Admin' },
     targetEmployeeName: { type: String, default: '' },
     badge: { type: String, default: '' },
+    badgeImageUrl: { type: String, default: '' },
+    imageUrl: { type: String, default: '' },
+    featured: { type: Boolean, default: false },
     pinned: { type: Boolean, default: false },
     likes: { type: Number, default: 0 },
     pollOptions: [
@@ -496,3 +502,28 @@ export const HrTicket = mongoose.model('HrTicket', ticketSchema);
 export const HrAnnouncement = mongoose.model('HrAnnouncement', announcementSchema);
 export const HrMeeting = mongoose.model('HrMeeting', meetingSchema);
 export const HrPolicy = mongoose.model('HrPolicy', policySchema);
+
+const feedImageSchema = new mongoose.Schema(
+  {
+    id: { type: String, unique: true, index: true },
+    title: { type: String, required: true },
+    url: { type: String, required: true },
+    addedBy: { type: String, default: 'Admin' },
+  },
+  baseOpts
+);
+
+export const HrFeedImage = mongoose.model('HrFeedImage', feedImageSchema);
+
+const badgeSchema = new mongoose.Schema(
+  {
+    id: { type: String, unique: true, index: true },
+    title: { type: String, required: true },
+    url: { type: String, required: true },
+    addedBy: { type: String, default: 'Admin' },
+    isDefault: { type: Boolean, default: false },
+  },
+  baseOpts
+);
+
+export const HrBadge = mongoose.model('HrBadge', badgeSchema);

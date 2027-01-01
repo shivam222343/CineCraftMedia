@@ -24,16 +24,28 @@ const userSchema = new mongoose.Schema(
       type: String,
       default: '',
     },
+    phone: {
+      type: String,
+      default: '',
+    },
+    designation: {
+      type: String,
+      default: '',
+    },
     role: {
       type: String,
-      enum: ['admin', 'superadmin', 'editor'],
-      default: 'admin',
+      enum: ['admin', 'member', 'superadmin', 'editor'],
+      default: 'member',
     },
     password: {
       type: String,
       default: '',
     },
     passwordSet: {
+      type: Boolean,
+      default: false,
+    },
+    dontShowPasswordPrompt: {
       type: Boolean,
       default: false,
     },

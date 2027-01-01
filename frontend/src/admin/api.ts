@@ -1,6 +1,7 @@
 import type {
   AdminUser,
   AdminNotification,
+  PortalUserRecord,
   ThemeConfig,
   SectionContent,
   MediaAsset,
@@ -10,6 +11,11 @@ import type {
   LeadStatus,
   InvoiceStatus,
 } from './types';
+
+export const isAdminRole = (role?: string): boolean => {
+  const norm = (role || '').toLowerCase();
+  return norm === 'admin' || norm === 'superadmin';
+};
 import {
   INITIAL_THEME,
   INITIAL_SECTIONS,
@@ -299,8 +305,9 @@ export const apiLogout = async (): Promise<void> => {
 };
 
 export const apiSetPassword = async (
-  password: string
-): Promise<{ success: boolean; message: string }> => {
+  password: string,
+  dontShowAgain = false
+): Promise<{ success: boolean; message: string; dontShowPasswordPrompt?: boolean }> => {
   const token = getStoredToken();
   try {
     const res = await fetch(`${API_BASE}/auth/set-password`, {
@@ -309,16 +316,91 @@ export const apiSetPassword = async (
         'Content-Type': 'application/json',
         Authorization: `Bearer ${token}`,
       },
-      body: JSON.stringify({ password }),
+      credentials: 'include',
+      body: JSON.stringify({ password, dontShowAgain }),
     });
 
     const data = await res.json().catch(() => ({}));
     if (res.ok && data.success) {
-      return { success: true, message: data.message || 'Password updated.' };
+      return {
+        success: true,
+        message: data.message || 'Password updated.',
+        dontShowPasswordPrompt: Boolean(data.dontShowPasswordPrompt),
+      };
     }
     return { success: false, message: data.message || 'Failed to update password.' };
   } catch (err: any) {
     return { success: false, message: err.message || 'Network error.' };
+  }
+};
+
+export const apiDismissPasswordPrompt = async (): Promise<boolean> => {
+  const token = getStoredToken();
+  try {
+    const res = await fetch(`${API_BASE}/auth/dismiss-password-prompt`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      credentials: 'include',
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+};
+
+export const apiUpdateUserProfile = async (payload: {
+  name?: string;
+  avatar?: string;
+  phone?: string;
+  designation?: string;
+}): Promise<{ success: boolean; message: string; user?: AdminUser }> => {
+  const token = getStoredToken();
+  try {
+    const res = await fetch(`${API_BASE}/auth/profile`, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      credentials: 'include',
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json().catch(() => ({}));
+    return {
+      success: Boolean(res.ok && data.success),
+      message: data.message || (res.ok ? 'Profile updated.' : 'Failed to update profile.'),
+      user: data.user,
+    };
+  } catch (err: any) {
+    return { success: false, message: err?.message || 'Network error.' };
+  }
+};
+
+export const apiUploadProfileAvatar = async (
+  file: File
+): Promise<{ success: boolean; avatar?: string; message?: string }> => {
+  const token = getStoredToken();
+  try {
+    const formData = new FormData();
+    formData.append('avatar', file);
+    const res = await fetch(`${API_BASE}/auth/profile/avatar`, {
+      method: 'POST',
+      headers: {
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      credentials: 'include',
+      body: formData,
+    });
+    const data = await res.json().catch(() => ({}));
+    if (res.ok && data.success && data.avatar) {
+      return { success: true, avatar: data.avatar, message: data.message };
+    }
+    return { success: false, message: data.message || 'Avatar upload failed.' };
+  } catch (err: any) {
+    return { success: false, message: err?.message || 'Network error.' };
   }
 };
 
@@ -360,7 +442,10 @@ export const apiMarkNotificationsRead = async (): Promise<{ success: boolean }> 
   return { success: false };
 };
 
-export const apiApproveAdminRequest = async (idOrEmail: string): Promise<{ success: boolean; message: string }> => {
+export const apiApproveAdminRequest = async (
+  idOrEmail: string,
+  role: 'member' | 'admin' = 'member'
+): Promise<{ success: boolean; message: string }> => {
   const token = getStoredToken();
   try {
     const res = await fetch(`${API_BASE}/admin/notifications/approve`, {
@@ -369,14 +454,89 @@ export const apiApproveAdminRequest = async (idOrEmail: string): Promise<{ succe
         'Content-Type': 'application/json',
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
-      body: JSON.stringify({ idOrEmail }),
+      body: JSON.stringify({ idOrEmail, role }),
       credentials: 'include',
     });
     const data = await res.json().catch(() => ({}));
     if (res.ok) return data;
-    return { success: false, message: data.message || 'Failed to approve admin request' };
+    return { success: false, message: data.message || 'Failed to approve access request' };
   } catch {}
-  return { success: false, message: 'Failed to approve admin request' };
+  return { success: false, message: 'Failed to approve access request' };
+};
+
+export const apiGetPortalUsers = async (): Promise<{
+  success: boolean;
+  users: PortalUserRecord[];
+}> => {
+  const token = getStoredToken();
+  try {
+    const res = await fetch(`${API_BASE}/admin/users`, {
+      headers: {
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      credentials: 'include',
+    });
+    if (res.ok) {
+      const data = await res.json();
+      return { success: Boolean(data.success), users: Array.isArray(data.users) ? data.users : [] };
+    }
+  } catch {}
+  return { success: false, users: [] };
+};
+
+export const apiCreatePortalUser = async (payload: {
+  name?: string;
+  email: string;
+  role: 'member' | 'admin';
+  password?: string;
+}): Promise<{ success: boolean; message: string; user?: PortalUserRecord }> => {
+  const token = getStoredToken();
+  try {
+    const res = await fetch(`${API_BASE}/admin/users`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: JSON.stringify(payload),
+      credentials: 'include',
+    });
+    const data = await res.json().catch(() => ({}));
+    return {
+      success: Boolean(res.ok && data.success),
+      message: data.message || (res.ok ? 'User saved.' : 'Failed to create user.'),
+      user: data.user,
+    };
+  } catch (err: any) {
+    return { success: false, message: err?.message || 'Network error.' };
+  }
+};
+
+export const apiUpdatePortalUserRole = async (payload: {
+  email: string;
+  role?: 'member' | 'admin';
+  isActive?: boolean;
+}): Promise<{ success: boolean; message: string; user?: PortalUserRecord }> => {
+  const token = getStoredToken();
+  try {
+    const res = await fetch(`${API_BASE}/admin/users/role`, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: JSON.stringify(payload),
+      credentials: 'include',
+    });
+    const data = await res.json().catch(() => ({}));
+    return {
+      success: Boolean(res.ok && data.success),
+      message: data.message || (res.ok ? 'Role updated.' : 'Failed to update role.'),
+      user: data.user,
+    };
+  } catch (err: any) {
+    return { success: false, message: err?.message || 'Network error.' };
+  }
 };
 
 export const apiRejectAdminRequest = async (idOrEmail: string): Promise<{ success: boolean; message: string }> => {
