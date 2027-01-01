@@ -723,11 +723,13 @@
   background: linear-gradient(120deg, #320b14 0%, #670b22 48%, #9c2712 100%);
   color: #ffffff;
   padding: 26px 32px 54px;
+  min-height: 156px;
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
   gap: 20px;
   flex-wrap: wrap;
+  box-sizing: border-box;
 }
 
 [data-theme="dark"] .hr-hero-banner {
@@ -736,7 +738,8 @@
 }
 
 .hr-hero-banner.compact {
-  padding: 22px 32px 50px;
+  padding: 26px 32px 54px;
+  min-height: 156px;
 }
 
 .hr-hero-left {

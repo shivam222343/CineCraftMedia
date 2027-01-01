@@ -7,7 +7,7 @@ interface NavbarProps {
   onNavigateSection?: (sectionId: string) => void;
 }
 
-type NavKey = 'work' | 'services' | 'about' | 'contact';
+type NavKey = 'work' | 'services' | 'about' | 'team' | 'contact';
 
 // 8 distinct hand-drawn SVG doodle underline paths
 const DOODLE_PATHS = [
@@ -135,6 +135,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onNavigateSection }) => {
     work: 0,
     services: 1,
     about: 2,
+    team: 4,
     contact: 3,
   });
 
@@ -142,6 +143,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onNavigateSection }) => {
     work: 0,
     services: 0,
     about: 0,
+    team: 0,
     contact: 0,
   });
 
@@ -291,7 +293,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onNavigateSection }) => {
           onMouseLeave={handleContainerMouseLeave}
           style={{
             pointerEvents: 'auto',
-            width: '430px',
+            width: '490px',
             maxWidth: 'calc(100vw - 72px)',
             height: isStudiosTheme ? 'auto' : undefined,
             maxHeight: isStudiosTheme ? 'none' : isDropdownOpen ? 'calc(100vh - 40px)' : 'none',
@@ -427,6 +429,39 @@ export const Navbar: React.FC<NavbarProps> = ({ onNavigateSection }) => {
                   navKey="about"
                   variantIndex={underlineVariants.about}
                   renderKey={underlineKeys.about}
+                  isStudiosTheme={isStudiosTheme}
+                />
+              )}
+            </div>
+
+            {/* 4. Team */}
+            <div
+              style={{ position: 'relative' }}
+              onMouseEnter={() => handleNavMouseEnter('team')}
+            >
+              <button
+                onClick={(e) => handleLinkClick('team', e)}
+                style={{
+                  background: 'none',
+                  border: 'none',
+                  cursor: 'pointer',
+                  fontFamily: 'var(--font-heading)',
+                  fontSize: '13.5px',
+                  fontWeight: 700,
+                  letterSpacing: '0.4px',
+                  color: getLinkColor('team'),
+                  padding: '6px 2px',
+                  transition: 'color 0.2s ease',
+                  outline: 'none',
+                }}
+              >
+                Team
+              </button>
+              {activeHover === 'team' && (
+                <AnimatedUnderline
+                  navKey="team"
+                  variantIndex={underlineVariants.team}
+                  renderKey={underlineKeys.team}
                   isStudiosTheme={isStudiosTheme}
                 />
               )}
@@ -942,6 +977,23 @@ export const Navbar: React.FC<NavbarProps> = ({ onNavigateSection }) => {
                 Full About Us Story Page
               </button>
             </div>
+
+            <button
+              onClick={() => handleLinkClick('team')}
+              style={{
+                background: 'none',
+                border: 'none',
+                fontFamily: 'var(--font-heading)',
+                fontSize: '18px',
+                fontWeight: 600,
+                textAlign: 'left',
+                color: 'var(--swatch--light)',
+                padding: '4px 0',
+                cursor: 'pointer',
+              }}
+            >
+              Team
+            </button>
 
             <button
               onClick={() => handleLinkClick('footer')}

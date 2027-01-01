@@ -2,6 +2,7 @@ import { Router } from 'express';
 import {
   getPublicTheme,
   getPublicContent,
+  getPublicTeamMembers,
   getAdminSettings,
   updateTheme,
   updateContent,
@@ -16,6 +17,7 @@ const router = Router();
 // Public cached endpoints
 router.get('/v1/theme', getPublicTheme);
 router.get('/v1/content', getPublicContent);
+router.get('/v1/public-team', getPublicTeamMembers);
 
 // Protected Admin CMS endpoints
 router.get('/admin/cms', requireAuth, requireAdmin, getAdminSettings);

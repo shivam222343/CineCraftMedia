@@ -1,7 +1,10 @@
 import mongoose from 'mongoose';
 import { SiteSettings } from '../models/SiteSettings.js';
+import { HrEmployee } from '../models/HrmsModels.js';
 import { getCached, setCached, invalidateCache, CacheKeys } from '../services/cacheService.js';
 import { getIsMongoConnected } from '../config/db.js';
+import { listPortalUsersAsync, isEmailDeleted } from '../services/notificationService.js';
+import { INITIAL_HR_DATA } from '../services/hrmsSeed.js';
 
 const DEFAULT_THEME_FALLBACK = {
   fontFamilyPrimary: 'Syne, sans-serif',
@@ -450,5 +453,60 @@ export const deleteAsset = async (req, res) => {
     });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+// GET /api/v1/public-team (Public-safe account members list so public Team section can sync profile images & roles)
+export const getPublicTeamMembers = async (_req, res) => {
+  try {
+    const portalUsers = await listPortalUsersAsync().catch(() => []);
+    let hrEmployees = [];
+    if (getIsMongoConnected()) {
+      try {
+        hrEmployees = await HrEmployee.find().lean();
+      } catch {}
+    }
+    if (!hrEmployees || hrEmployees.length === 0) {
+      hrEmployees = INITIAL_HR_DATA.employees || [];
+    }
+
+    const byEmail = new Map();
+    for (const emp of hrEmployees) {
+      const email = String(emp?.email || '').toLowerCase().trim();
+      if (!email || isEmailDeleted(email) || emp.status === 'Separated') continue;
+      byEmail.set(email, {
+        id: emp.id || `emp-${email}`,
+        email,
+        name: emp.fullName || email.split('@')[0],
+        role: emp.designation || 'Crew Member',
+        department: emp.department || 'Production',
+        defaultAvatarUrl: emp.avatarUrl || '',
+        portalRole: 'member',
+        isActive: emp.status !== 'Separated',
+      });
+    }
+
+    for (const pu of portalUsers) {
+      const email = String(pu?.email || '').toLowerCase().trim();
+      if (!email || isEmailDeleted(email) || pu.isActive === false) continue;
+      const existing = byEmail.get(email);
+      byEmail.set(email, {
+        id: existing?.id || pu.id || `user-${email}`,
+        email,
+        name: pu.name || existing?.name || email.split('@')[0],
+        role: pu.designation || existing?.role || (pu.role === 'admin' ? 'Portal Administrator' : 'Studio Member'),
+        department: pu.department || existing?.department || 'Direction',
+        defaultAvatarUrl: pu.avatar || existing?.defaultAvatarUrl || '',
+        portalRole: pu.role || 'member',
+        isActive: true,
+      });
+    }
+
+    return res.json({
+      success: true,
+      members: Array.from(byEmail.values()),
+    });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message, members: [] });
   }
 };

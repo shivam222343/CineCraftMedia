@@ -6,6 +6,7 @@ import { VideoScrollSection } from './Components/VideoScrollSection';
 import { CardStackSection } from './Components/CardStackSection';
 import { FeaturedProjects } from './Components/FeaturedProjects';
 import { WhyLxL } from './Components/WhyLxL';
+import { TeamSection } from './Components/TeamSection';
 import { StudiosBanner } from './Components/StudiosBanner';
 import { Footer } from './Components/Footer';
 import { PageTransition } from './Components/PageTransition';
@@ -270,6 +271,9 @@ function AppContent() {
 
           {/* About & Ethos Section */}
           <WhyLxL onOpenAboutPage={() => handleNavigate('about-page')} />
+
+          {/* Team / Crew Showcase Section */}
+          <TeamSection />
 
           {/* Cinecraft Studios Commercial Extension */}
           <StudiosBanner />

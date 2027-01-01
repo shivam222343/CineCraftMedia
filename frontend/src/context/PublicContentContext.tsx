@@ -62,6 +62,20 @@ export interface PublicSocialItem {
   url: string;
 }
 
+export interface TeamMemberCmsItem {
+  id: string;
+  name: string;
+  role: string;
+  department: string;
+  bio?: string;
+  adminPhotoUrl?: string;
+  defaultAvatarUrl?: string;
+  photoSource: 'profile' | 'admin';
+  linkedEmail?: string;
+  visible: boolean;
+  socials?: PublicSocialItem[];
+}
+
 export interface PublicSiteContent {
   hero: {
     line1: string;
@@ -111,6 +125,14 @@ export interface PublicSiteContent {
     badgeDescription: string;
     bulletPoints: Array<{ title: string; description: string }>;
     values: AboutValueItem[];
+  };
+  team: {
+    eyebrow: string;
+    titleLine1: string;
+    titleLine2: string;
+    subtitle: string;
+    categories: string[];
+    members: TeamMemberCmsItem[];
   };
   studios: {
     title: string;
@@ -591,6 +613,27 @@ export const DEFAULT_PUBLIC_SITE_CONTENT: PublicSiteContent = {
       { id: 'soc-2', platform: 'LinkedIn', url: 'https://linkedin.com' },
     ],
   },
+  team: {
+    eyebrow: 'MEET THE CREW',
+    titleLine1: 'THE PEOPLE BEHIND',
+    titleLine2: 'THE FRAME',
+    subtitle: 'A passionate team of creators, storytellers and technical experts.',
+    categories: ['All Crew', 'Direction', 'Production', 'Creative', 'Post-Production'],
+    members: [
+      { id: 'tm-1', name: 'Shivam Dombe', role: 'Director', department: 'Direction', bio: 'Leading creative direction and visual storytelling across commercial and live productions.', photoSource: 'profile', linkedEmail: 'shivamdombe1@gmail.com', visible: true },
+      { id: 'tm-2', name: 'Aarav Mehta', role: 'Executive Creative Producer', department: 'Production', bio: 'Overseeing end-to-end production pipelines, schedules, and studio partnerships.', photoSource: 'profile', linkedEmail: 'aarav.mehta@cinecraftmedia.com', visible: true },
+      { id: 'tm-3', name: 'Riya Kapoor', role: 'Director of Photography', department: 'Direction', bio: 'Crafting cinematic frames, aerial movement, and signature lighting setups.', photoSource: 'profile', linkedEmail: 'riya.kapoor@cinecraftmedia.com', visible: true },
+      { id: 'tm-4', name: 'Kabir Deshmukh', role: 'Lead Colorist & VFX Supervisor', department: 'Post-Production', bio: 'Delivering ACES-calibrated color grades and seamless visual effects.', photoSource: 'profile', linkedEmail: 'kabir.deshmukh@cinecraftmedia.com', visible: true },
+      { id: 'tm-5', name: 'Neha Sharma', role: 'People & Production Ops', department: 'Production', bio: 'Coordinating studio talent, call sheets, and crew operations.', photoSource: 'profile', linkedEmail: 'neha.sharma@cinecraftmedia.com', visible: true },
+      { id: 'tm-6', name: 'Vikram Nair', role: 'FPV Pilot & Russian Arm Tech', department: 'Production', bio: 'Executing high-speed automotive tracking and dynamic drone cinematography.', photoSource: 'profile', linkedEmail: 'vikram.nair@cinecraftmedia.com', visible: true },
+      { id: 'tm-7', name: 'Ananya Verma', role: 'Production Controller', department: 'Production', bio: 'Managing multi-city logistics, shoot budgeting, and commercial deliverables.', photoSource: 'profile', linkedEmail: 'ananya.verma@cinecraftmedia.com', visible: true },
+      { id: 'tm-8', name: 'Siddharth Joshi', role: 'Motion Graphics Artist', department: 'Post-Production', bio: 'Designing broadcast graphics, 3D titles, and kinetic brand identities.', photoSource: 'profile', linkedEmail: 'siddharth.joshi@cinecraftmedia.com', visible: true },
+      { id: 'tm-9', name: 'Tejas Choudhari', role: 'VFX Artist', department: 'Post-Production', bio: 'Compositing high-impact commercial shots and live event screens.', photoSource: 'admin', visible: true },
+      { id: 'tm-10', name: 'Diya Kulkarni', role: 'Art Director', department: 'Creative', bio: 'Building visual concepts, set aesthetics, and campaign lookbooks.', photoSource: 'admin', visible: true },
+      { id: 'tm-11', name: 'Kunal Jadhav', role: 'Camera Operator', department: 'Direction', bio: 'Precision handheld, gimbal, and multi-cam live coverage specialist.', photoSource: 'admin', visible: true },
+      { id: 'tm-12', name: 'Rutuja Sawant', role: 'Creative Strategist', department: 'Creative', bio: 'Shaping narratives and social-first campaign extensions for brands.', photoSource: 'admin', visible: true },
+    ],
+  },
 };
 
 const CONTENT_STORAGE_KEY = 'ccm_public_site_content_v3';
@@ -709,6 +752,18 @@ export const mergePublicContent = (raw: any): PublicSiteContent => {
       contactEmail: normalizedEmail,
       quickLinks: normalizedQuickLinks,
       socialLinks: Array.isArray(raw.footer?.socialLinks) ? raw.footer.socialLinks : d.footer.socialLinks,
+    },
+    team: {
+      ...d.team,
+      ...(raw.team || {}),
+      categories:
+        Array.isArray(raw.team?.categories) && raw.team.categories.length > 0
+          ? raw.team.categories
+          : d.team.categories,
+      members:
+        Array.isArray(raw.team?.members) && raw.team.members.length > 0
+          ? raw.team.members
+          : d.team.members,
     },
   };
 };

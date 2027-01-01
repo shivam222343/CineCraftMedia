@@ -58,6 +58,7 @@ export type AdminTab =
   | 'site-services'
   | 'site-work'
   | 'site-about'
+  | 'site-team'
   | 'site-studios'
   | 'site-footer'
   | 'site-social'
@@ -85,6 +86,7 @@ const TAB_CONFIG: Record<
   'site-services': { label: 'Services', path: '/admin/site-services', title: 'Services Manager', group: 'Public Website' },
   'site-work': { label: 'Work / Portfolio', path: '/admin/site-work', title: 'Work Showcase', group: 'Public Website' },
   'site-about': { label: 'About / Ethos', path: '/admin/site-about', title: 'About Section', group: 'Public Website' },
+  'site-team': { label: 'Team / Crew', path: '/admin/site-team', title: 'Team & Crew Showcase', group: 'Public Website' },
   'site-studios': { label: 'Showcase Banner', path: '/admin/site-studios', title: 'Commercial Showcase Banner', group: 'Public Website' },
   'site-footer': { label: 'Footer & Contact', path: '/admin/site-footer', title: 'Footer & Contact', group: 'Public Website' },
   'site-social': { label: 'Social Media', path: '/admin/site-social', title: 'Social Media Links', group: 'Public Website' },
@@ -107,6 +109,7 @@ const parseTabFromPath = (path: string): AdminTab => {
   if (clean.endsWith('/site-services')) return 'site-services';
   if (clean.endsWith('/site-work')) return 'site-work';
   if (clean.endsWith('/site-about')) return 'site-about';
+  if (clean.endsWith('/site-team')) return 'site-team';
   if (clean.endsWith('/site-studios')) return 'site-studios';
   if (clean.endsWith('/site-footer')) return 'site-footer';
   if (clean.endsWith('/site-social')) return 'site-social';
@@ -128,6 +131,7 @@ const isPublicSectionTab = (tab: AdminTab): tab is PublicSectionSlug =>
   tab === 'site-services' ||
   tab === 'site-work' ||
   tab === 'site-about' ||
+  tab === 'site-team' ||
   tab === 'site-studios' ||
   tab === 'site-footer' ||
   tab === 'site-social';
@@ -1076,6 +1080,21 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBackToPublicSi
                 </button>
 
                 <button
+                  data-tab="site-team"
+                  title="Team & Crew Page Manager"
+                  className={`adm-nav-item ${activeTab === 'site-team' ? 'active' : ''}`}
+                  onClick={() => handleTabClick('site-team')}
+                >
+                  <svg className="adm-nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#ff5121" strokeWidth="1.9">
+                    <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
+                    <circle cx="9" cy="7" r="4"></circle>
+                    <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
+                    <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
+                  </svg>
+                  <span className="adm-nav-text">Team</span>
+                </button>
+
+                <button
                   title="Showcase Banner Manager"
                   className={`adm-nav-item ${activeTab === 'site-studios' ? 'active' : ''}`}
                   onClick={() => handleTabClick('site-studios')}
@@ -1196,7 +1215,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBackToPublicSi
             {/* Unified HROne Contextual Textured Banner & Floating Dock across all sub-pages */}
             {activeTab !== 'dashboard' && (
               <>
-                <div className="hr-hero-banner compact">
+                <div className="hr-hero-banner">
                   <BannerPatternSvg />
                   <div className="hr-hero-left">
                     <h2 className="hr-hero-greeting">
@@ -1240,7 +1259,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBackToPublicSi
                   <div className="hr-floating-dock">
                     {isAdmin && TAB_CONFIG[activeTab].group === 'Public Website' ? (
                       <>
-                        {(['site-hero', 'site-services', 'site-work', 'site-about', 'site-studios', 'site-footer', 'site-social', 'ccm-studio'] as AdminTab[]).map(
+                        {(['site-hero', 'site-services', 'site-work', 'site-about', 'site-team', 'site-studios', 'site-footer', 'site-social', 'ccm-studio'] as AdminTab[]).map(
                           (cmsTab) => (
                             <button
                               key={cmsTab}
@@ -1421,7 +1440,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBackToPublicSi
                   Public Website CMS
                 </div>
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(145px, 1fr))', gap: '10px' }}>
-                  {(['site-hero', 'site-services', 'site-work', 'site-about', 'site-studios', 'site-footer', 'site-social', 'ccm-studio'] as AdminTab[]).map((k) => (
+                  {(['site-hero', 'site-services', 'site-work', 'site-about', 'site-team', 'site-studios', 'site-footer', 'site-social', 'ccm-studio'] as AdminTab[]).map((k) => (
                     <button
                       key={k}
                       type="button"

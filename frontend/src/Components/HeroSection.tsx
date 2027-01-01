@@ -33,6 +33,15 @@ export const HeroSection: React.FC = () => {
         display: 'flex',
       }}
     >
+      {/* Mobile-Only Ambient Background (hidden on desktop) */}
+      <img
+        src="/media/homebg.png"
+        alt=""
+        aria-hidden="true"
+        className="hero-mobile-bg"
+      />
+      <div aria-hidden="true" className="hero-mobile-bg-scrim" />
+
       {/* 2-Column Split: Left Visual Card (50%), Right Content (50%) */}
       <div
         style={{
@@ -225,7 +234,83 @@ export const HeroSection: React.FC = () => {
       </div>
 
       <style>{`
+        .hero-mobile-bg,
+        .hero-mobile-bg-scrim {
+          display: none;
+        }
         @media (max-width: 900px) {
+          .hero-mobile-bg {
+            display: block !important;
+            position: absolute !important;
+            top: 25vh !important;
+            left: -12% !important;
+            width: 125% !important;
+            height: 75vh !important;
+            object-fit: cover !important;
+            object-position: left bottom !important;
+            opacity: 0.78 !important;
+            z-index: 0 !important;
+            pointer-events: none !important;
+          }
+          .hero-mobile-bg-scrim {
+            display: block !important;
+            position: absolute !important;
+            top: 41vh !important;
+            left: 0 !important;
+            width: 100% !important;
+            height: 59vh !important;
+            z-index: 0 !important;
+            pointer-events: none !important;
+            background: linear-gradient(
+              to bottom,
+              rgba(18, 15, 13, 0.92) 0%,
+              rgba(18, 15, 13, 0.28) 28%,
+              rgba(18, 15, 13, 0.18) 62%,
+              rgba(18, 15, 13, 0.86) 100%
+            ) !important;
+          }
+          [data-theme="light"] .hero-mobile-bg {
+            opacity: 0.62 !important;
+          }
+          [data-theme="light"] .hero-mobile-bg-scrim {
+            background: linear-gradient(
+              to bottom,
+              rgba(255, 255, 255, 0.92) 0%,
+              rgba(255, 255, 255, 0.25) 28%,
+              rgba(255, 255, 255, 0.42) 60%,
+              rgba(255, 255, 255, 0.9) 100%
+            ) !important;
+          }
+          [data-theme="light"] .hero-bottom-logo span:first-child {
+            text-shadow:
+              0 0 18px rgba(255, 255, 255, 0.98),
+              0 0 36px rgba(255, 255, 255, 0.95),
+              0 2px 10px rgba(255, 255, 255, 0.95) !important;
+            filter: drop-shadow(0 0 14px rgba(255, 255, 255, 0.95)) !important;
+          }
+          [data-theme="light"] .hero-bottom-logo span:last-child {
+            text-shadow:
+              0 0 16px rgba(255, 255, 255, 0.98),
+              0 0 34px rgba(255, 255, 255, 0.95),
+              0 2px 8px rgba(255, 255, 255, 0.92) !important;
+            filter: drop-shadow(0 0 12px rgba(255, 255, 255, 0.92)) !important;
+          }
+          :root:not([data-theme="light"]) .hero-bottom-logo span:first-child,
+          [data-theme="dark"] .hero-bottom-logo span:first-child {
+            text-shadow:
+              0 0 22px rgba(10, 8, 7, 0.95),
+              0 4px 18px rgba(0, 0, 0, 0.92),
+              0 0 42px rgba(0, 0, 0, 0.78) !important;
+            filter: drop-shadow(0 6px 18px rgba(0, 0, 0, 0.9)) !important;
+          }
+          :root:not([data-theme="light"]) .hero-bottom-logo span:last-child,
+          [data-theme="dark"] .hero-bottom-logo span:last-child {
+            text-shadow:
+              0 0 20px rgba(10, 8, 7, 0.95),
+              0 4px 16px rgba(0, 0, 0, 0.92),
+              0 0 38px rgba(0, 0, 0, 0.78) !important;
+            filter: drop-shadow(0 6px 16px rgba(0, 0, 0, 0.9)) !important;
+          }
           .hero-layout {
             flex-direction: column !important;
             height: auto !important;
@@ -236,6 +321,7 @@ export const HeroSection: React.FC = () => {
             height: 48vh !important;
             min-height: 310px !important;
             padding: 72px 14px 10px !important; /* 10-15px mobile border side padding */
+            z-index: 2 !important;
           }
           .hero-content-wrap {
             width: 100% !important;
@@ -243,6 +329,7 @@ export const HeroSection: React.FC = () => {
             padding: 16px 16px 185px !important;
             align-items: flex-start !important;
             justify-content: flex-start !important;
+            z-index: 3 !important;
           }
           .hero-headlines {
             text-align: left !important;
