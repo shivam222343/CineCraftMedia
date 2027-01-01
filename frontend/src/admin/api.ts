@@ -539,6 +539,30 @@ export const apiUpdatePortalUserRole = async (payload: {
   }
 };
 
+export const apiDeletePortalUser = async (
+  email: string
+): Promise<{ success: boolean; message: string }> => {
+  const token = getStoredToken();
+  try {
+    const res = await fetch(`${API_BASE}/admin/users`, {
+      method: 'DELETE',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: JSON.stringify({ email }),
+      credentials: 'include',
+    });
+    const data = await res.json().catch(() => ({}));
+    return {
+      success: Boolean(res.ok && data.success),
+      message: data.message || (res.ok ? 'Account deleted.' : 'Failed to delete user account.'),
+    };
+  } catch (err: any) {
+    return { success: false, message: err?.message || 'Network error.' };
+  }
+};
+
 export const apiRejectAdminRequest = async (idOrEmail: string): Promise<{ success: boolean; message: string }> => {
   const token = getStoredToken();
   try {

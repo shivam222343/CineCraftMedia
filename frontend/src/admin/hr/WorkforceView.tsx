@@ -10,9 +10,11 @@ import {
   apiGetPortalUsers,
   apiCreatePortalUser,
   apiUpdatePortalUserRole,
+  apiDeletePortalUser,
   getAssetDisplayUrl,
 } from '../api';
 import { hrApi, buildSalaryBreakdown } from '../hrApi';
+import { Trash2 } from 'lucide-react';
 import { EmptyResultState } from './AdminVectors';
 
 interface WorkforceViewProps {
@@ -29,6 +31,7 @@ const DEPARTMENTS = [
   'Studio & Grip Operations',
   'People & Culture (HR)',
   'Finance & Accounts',
+  'Leadership & Administration',
 ];
 
 const formatInr = (val: number) => `₹${Math.round(val).toLocaleString('en-IN')}`;
@@ -100,6 +103,8 @@ export const WorkforceView: React.FC<WorkforceViewProps> = ({
     accountNumber: '',
     ifsc: '',
     pan: '',
+    portalRole: 'member' as 'member' | 'admin',
+    portalPassword: '',
   });
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
@@ -107,6 +112,104 @@ export const WorkforceView: React.FC<WorkforceViewProps> = ({
   const notify = (msg: string) => {
     setToast(msg);
     setTimeout(() => setToast(null), 1800);
+  };
+
+  // Merge portal users with any employee emails if backend portal-users list hasn't returned them yet
+  const mergedPortalUsers: PortalUserRecord[] = React.useMemo(() => {
+    const byEmail = new Map<string, PortalUserRecord>();
+    for (const pu of portalUsers) {
+      if (pu?.email) byEmail.set(pu.email.toLowerCase(), pu);
+    }
+    for (const emp of hrData.employees) {
+      const clean = (emp.email || '').toLowerCase().trim();
+      if (!clean || byEmail.has(clean)) continue;
+      byEmail.set(clean, {
+        id: emp.id,
+        email: clean,
+        name: emp.fullName,
+        role: emp.portalRole || 'member',
+        isActive: emp.portalActive !== false && emp.status !== 'Separated',
+        passwordSet: Boolean(emp.passwordSet),
+        isOwner: Boolean(emp.isOwner),
+        avatar: emp.avatarUrl || '',
+        employeeCode: emp.employeeCode,
+        department: emp.department,
+        designation: emp.designation,
+      });
+    }
+    return Array.from(byEmail.values()).sort((a, b) => {
+      if (a.role !== b.role) return a.role === 'admin' ? -1 : 1;
+      if (Boolean(a.isOwner) !== Boolean(b.isOwner)) return a.isOwner ? -1 : 1;
+      return (a.name || a.email).localeCompare(b.name || b.email);
+    });
+  }, [portalUsers, hrData.employees]);
+
+  const handleRoleChangeByEmail = async (email: string, nextRole: 'member' | 'admin') => {
+    const res = await apiUpdatePortalUserRole({ email, role: nextRole });
+    if (res.success) {
+      await Promise.all([loadPortalUsers(), onRefreshHr()]);
+      if (selectedEmp && selectedEmp.email.toLowerCase() === email.toLowerCase()) {
+        setSelectedEmp((prev) => (prev ? { ...prev, portalRole: nextRole } : prev));
+      }
+      notify(`Updated ${email} portal role to ${nextRole === 'admin' ? 'Admin' : 'Member'}`);
+    } else {
+      notify(res.message || 'Could not update role');
+    }
+  };
+
+  const handleTogglePortalActive = async (email: string, currentActive: boolean) => {
+    const res = await apiUpdatePortalUserRole({ email, isActive: !currentActive });
+    if (res.success) {
+      await Promise.all([loadPortalUsers(), onRefreshHr()]);
+      notify(currentActive ? `Suspended ${email}` : `Reactivated ${email}`);
+    } else {
+      notify(res.message || 'Action failed');
+    }
+  };
+
+  // Delete User Account Confirmation State (Admin Only)
+  const [deleteTarget, setDeleteTarget] = useState<{
+    email: string;
+    name: string;
+    role: string;
+    employeeId?: string;
+  } | null>(null);
+  const [isDeletingUser, setIsDeletingUser] = useState(false);
+
+  const canDeleteTarget = (email: string, isOwnerFlag?: boolean) => {
+    if (!isAdmin || isOwnerFlag) return false;
+    const cleanTarget = (email || '').toLowerCase().trim();
+    const cleanSelf = (currentUser?.email || '').toLowerCase().trim();
+    return Boolean(cleanTarget && cleanTarget !== cleanSelf);
+  };
+
+  useEffect(() => {
+    if (!deleteTarget || isDeletingUser) return;
+    const handleKey = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape') setDeleteTarget(null);
+    };
+    document.addEventListener('keydown', handleKey);
+    return () => document.removeEventListener('keydown', handleKey);
+  }, [deleteTarget, isDeletingUser]);
+
+  const handleConfirmDeleteUser = async () => {
+    if (!isAdmin || !deleteTarget) return;
+    setIsDeletingUser(true);
+    const res = await apiDeletePortalUser(deleteTarget.email);
+    setIsDeletingUser(false);
+    if (res.success) {
+      const deletedEmail = deleteTarget.email;
+      const deletedName = deleteTarget.name;
+      hrApi.removeEmployeeLocalByEmail(deletedEmail);
+      if (selectedEmp && selectedEmp.email.toLowerCase() === deletedEmail.toLowerCase()) {
+        setSelectedEmp(null);
+      }
+      setDeleteTarget(null);
+      await Promise.all([loadPortalUsers(), onRefreshHr()]);
+      notify(`Deleted account ${deletedName} (${deletedEmail})`);
+    } else {
+      notify(res.message || 'Could not delete user account');
+    }
   };
 
   const filteredEmployees = hrData.employees.filter((e) => {
@@ -154,6 +257,8 @@ export const WorkforceView: React.FC<WorkforceViewProps> = ({
       shiftId: newEmp.shiftId,
       shiftName: shift?.name || 'Studio General Shift',
       annualCtc: Number(newEmp.annualCtc),
+      portalRole: newEmp.portalRole,
+      portalPassword: newEmp.portalPassword.trim() || undefined,
       bankDetails: {
         bankName: newEmp.bankName,
         accountNumber: newEmp.accountNumber,
@@ -162,11 +267,20 @@ export const WorkforceView: React.FC<WorkforceViewProps> = ({
         uan: `101${Math.floor(100000000 + Math.random() * 899999999)}`,
       },
     });
-    await onRefreshHr();
+    await Promise.all([onRefreshHr(), loadPortalUsers()]);
     setIsSubmitting(false);
     setShowAddModal(false);
-    setNewEmp({ ...newEmp, firstName: '', lastName: '', email: '', phone: '', designation: '' });
-    notify(`Onboarded ${newEmp.firstName} into Workforce Directory!`);
+    setNewEmp({
+      ...newEmp,
+      firstName: '',
+      lastName: '',
+      email: '',
+      phone: '',
+      designation: '',
+      portalRole: 'member',
+      portalPassword: '',
+    });
+    notify(`Onboarded ${newEmp.firstName} with ${newEmp.portalRole === 'admin' ? 'Admin' : 'Member'} portal access!`);
   };
 
   const handleExportCsv = () => {
@@ -304,7 +418,7 @@ export const WorkforceView: React.FC<WorkforceViewProps> = ({
                 loadPortalUsers();
               }}
             >
-              Portal Users & Roles ({portalUsers.length})
+              Portal Users & Roles ({mergedPortalUsers.length})
             </button>
           </>
         )}
@@ -379,10 +493,11 @@ export const WorkforceView: React.FC<WorkforceViewProps> = ({
                 <table className="adm-table">
                   <thead>
                     <tr>
-                      <th>Employee</th>
+                      <th>Employee / User</th>
                       <th>Role & Department</th>
                       <th>Manager & Location</th>
                       <th>Type & Joined</th>
+                      {isAdmin && <th>Portal Access & Role</th>}
                       {isAdmin && <th>Annual CTC</th>}
                       <th>Status</th>
                       <th>Profile 360°</th>
@@ -393,6 +508,8 @@ export const WorkforceView: React.FC<WorkforceViewProps> = ({
                       const canViewSalary =
                         isAdmin ||
                         (currentUser?.email && emp.email.toLowerCase() === currentUser.email.toLowerCase());
+                      const effectiveRole = emp.portalRole || 'member';
+                      const effectiveActive = emp.portalActive !== false && emp.status !== 'Separated';
                       return (
                         <tr key={emp.id}>
                           <td>
@@ -428,23 +545,66 @@ export const WorkforceView: React.FC<WorkforceViewProps> = ({
                             <div style={{ fontSize: '12px', color: 'var(--adm-text-muted)' }}>{emp.dateOfJoining}</div>
                           </td>
                           {isAdmin && (
+                            <td>
+                              <div style={{ display: 'flex', flexDirection: 'column', gap: '5px', alignItems: 'flex-start' }}>
+                                <div style={{ display: 'flex', gap: '6px', alignItems: 'center', flexWrap: 'wrap' }}>
+                                  <select
+                                    className="adm-select"
+                                    style={{ padding: '4px 8px', fontSize: '12px', width: '108px' }}
+                                    value={effectiveRole}
+                                    onChange={(ev) =>
+                                      handleRoleChangeByEmail(emp.email, ev.target.value as 'member' | 'admin')
+                                    }
+                                  >
+                                    <option value="member">Member</option>
+                                    <option value="admin">Admin</option>
+                                  </select>
+                                  {!effectiveActive && (
+                                    <span className="hr-kpi-pill red" style={{ fontSize: '10px' }}>Suspended</span>
+                                  )}
+                                </div>
+                              </div>
+                            </td>
+                          )}
+                          {isAdmin && (
                             <td style={{ fontWeight: 700 }}>
-                              {canViewSalary && emp.salaryStructure
+                              {canViewSalary && emp.salaryStructure && emp.salaryStructure.annualCtc > 0
                                 ? formatInr(emp.salaryStructure.annualCtc)
-                                : 'Private'}
+                                : '—'}
                             </td>
                           )}
                           <td>
                             <span className={`hr-kpi-pill ${getStatusClass(emp.status)}`}>{emp.status}</span>
                           </td>
                           <td>
-                            <button
-                              className="adm-btn adm-btn-secondary"
-                              style={{ padding: '6px 12px', fontSize: '12px' }}
-                              onClick={() => handleOpenProfile(emp)}
-                            >
-                              {isAdmin ? 'Manage 360°' : 'View Profile'}
-                            </button>
+                            <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
+                              <button
+                                className="adm-btn adm-btn-secondary"
+                                style={{ padding: '6px 12px', fontSize: '12px' }}
+                                onClick={() => handleOpenProfile(emp)}
+                              >
+                                {isAdmin ? 'Manage 360°' : 'View Profile'}
+                              </button>
+                              {canDeleteTarget(emp.email, emp.isOwner) && (
+                                <button
+                                  type="button"
+                                  className="adm-btn adm-btn-outline-danger"
+                                  style={{ padding: '6px 9px', fontSize: '12px' }}
+                                  title={`Delete user ${emp.fullName}`}
+                                  aria-label={`Delete ${emp.fullName}`}
+                                  onClick={() =>
+                                    setDeleteTarget({
+                                      email: emp.email,
+                                      name: emp.fullName,
+                                      role: effectiveRole === 'admin' ? 'Admin' : 'Member',
+                                      employeeId: emp.id,
+                                    })
+                                  }
+                                >
+                                  <Trash2 size={14} strokeWidth={2} />
+                                </button>
+                              )}
+                            </div>
                           </td>
                         </tr>
                       );
@@ -485,6 +645,12 @@ export const WorkforceView: React.FC<WorkforceViewProps> = ({
                   <div style={{ fontSize: '12px', color: 'var(--adm-text-muted)' }}>
                     {emp.department} • {emp.workLocation}
                   </div>
+                  <div style={{ display: 'flex', gap: '6px', marginTop: '8px', flexWrap: 'wrap' }}>
+                    <span className={`hr-kpi-pill ${emp.portalRole === 'admin' ? 'amber' : 'blue'}`}>
+                      {emp.portalRole === 'admin' ? 'Portal Admin' : 'Portal Member'}
+                    </span>
+                    {emp.isOwner && <span className="hr-kpi-pill green">Owner</span>}
+                  </div>
                   <div
                     style={{
                       marginTop: '14px',
@@ -497,7 +663,7 @@ export const WorkforceView: React.FC<WorkforceViewProps> = ({
                     }}
                   >
                     <span>
-                      {isAdmin && emp.salaryStructure
+                      {isAdmin && emp.salaryStructure && emp.salaryStructure.annualCtc > 0
                         ? `CTC: ${formatInr(emp.salaryStructure.annualCtc)}`
                         : `Shift: ${emp.shiftName}`}
                     </span>
@@ -686,8 +852,8 @@ export const WorkforceView: React.FC<WorkforceViewProps> = ({
                 setSavingUser(false);
                 if (res.success) {
                   setNewPortalUser({ name: '', email: '', role: 'member', password: '' });
-                  await loadPortalUsers();
-                  notify(res.message || 'Portal account saved!');
+                  await Promise.all([loadPortalUsers(), onRefreshHr()]);
+                  notify(res.message || 'Portal account saved & added to directory!');
                 } else {
                   notify(res.message || 'Failed to save account');
                 }
@@ -743,8 +909,14 @@ export const WorkforceView: React.FC<WorkforceViewProps> = ({
 
           <div className="adm-card">
             <div className="adm-card-header">
-              <h3>Authorized Portal Accounts ({portalUsers.length})</h3>
-              <button type="button" className="adm-btn adm-btn-secondary" onClick={loadPortalUsers}>
+              <h3>Authorized Portal Accounts ({mergedPortalUsers.length})</h3>
+              <button
+                type="button"
+                className="adm-btn adm-btn-secondary"
+                onClick={async () => {
+                  await Promise.all([loadPortalUsers(), onRefreshHr()]);
+                }}
+              >
                 {loadingUsers ? 'Refreshing...' : 'Refresh List'}
               </button>
             </div>
@@ -760,20 +932,21 @@ export const WorkforceView: React.FC<WorkforceViewProps> = ({
                   </tr>
                 </thead>
                 <tbody>
-                  {portalUsers.length === 0 ? (
+                  {mergedPortalUsers.length === 0 ? (
                     <tr>
                       <td colSpan={5}>
                         <EmptyResultState compact title="No portal accounts" subtitle="Create a Member or Admin account above." />
                       </td>
                     </tr>
                   ) : (
-                    portalUsers.map((pu) => (
+                    mergedPortalUsers.map((pu) => (
                       <tr key={pu.email}>
                         <td>
                           <strong>{pu.name}</strong>
                           <div style={{ fontSize: '11.5px', color: 'var(--adm-text-muted)' }}>
                             {pu.email}
                             {pu.isOwner && ' • Studio Owner'}
+                            {pu.designation ? ` • ${pu.designation}` : ''}
                           </div>
                         </td>
                         <td>
@@ -790,49 +963,51 @@ export const WorkforceView: React.FC<WorkforceViewProps> = ({
                           {pu.passwordSet ? 'Custom Set' : 'Default / Google'}
                         </td>
                         <td>
-                          {pu.isOwner ? (
-                            <span style={{ fontSize: '12px', color: 'var(--adm-text-muted)' }}>Owner Protected</span>
-                          ) : (
-                            <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-                              <select
-                                className="adm-select"
-                                style={{ padding: '5px 8px', fontSize: '12px', width: '130px' }}
-                                value={pu.role}
-                                onChange={async (e) => {
-                                  const nextRole = e.target.value as 'member' | 'admin';
-                                  const res = await apiUpdatePortalUserRole({ email: pu.email, role: nextRole });
-                                  if (res.success) {
-                                    await loadPortalUsers();
-                                    notify(`Updated ${pu.email} to ${nextRole}`);
-                                  } else {
-                                    notify(res.message || 'Could not update role');
-                                  }
-                                }}
-                              >
-                                <option value="member">Member</option>
-                                <option value="admin">Admin</option>
-                              </select>
-                              <button
-                                type="button"
-                                className={pu.isActive ? 'adm-btn adm-btn-outline-danger' : 'adm-btn-approve'}
-                                style={{ padding: '5px 10px', fontSize: '11.5px' }}
-                                onClick={async () => {
-                                  const res = await apiUpdatePortalUserRole({
-                                    email: pu.email,
-                                    isActive: !pu.isActive,
-                                  });
-                                  if (res.success) {
-                                    await loadPortalUsers();
-                                    notify(pu.isActive ? `Suspended ${pu.email}` : `Reactivated ${pu.email}`);
-                                  } else {
-                                    notify(res.message || 'Action failed');
-                                  }
-                                }}
-                              >
-                                {pu.isActive ? 'Suspend' : 'Activate'}
-                              </button>
-                            </div>
-                          )}
+                          <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
+                            <select
+                              className="adm-select"
+                              style={{ padding: '5px 8px', fontSize: '12px', width: '120px' }}
+                              value={pu.role}
+                              onChange={async (e) => {
+                                const nextRole = e.target.value as 'member' | 'admin';
+                                await handleRoleChangeByEmail(pu.email, nextRole);
+                              }}
+                            >
+                              <option value="member">Member</option>
+                              <option value="admin">Admin</option>
+                            </select>
+                            {pu.isOwner ? (
+                              <span style={{ fontSize: '11.5px', color: 'var(--adm-text-muted)' }}>Owner</span>
+                            ) : (
+                              <>
+                                <button
+                                  type="button"
+                                  className={pu.isActive ? 'adm-btn adm-btn-outline-danger' : 'adm-btn-approve'}
+                                  style={{ padding: '5px 10px', fontSize: '11.5px' }}
+                                  onClick={() => handleTogglePortalActive(pu.email, pu.isActive)}
+                                >
+                                  {pu.isActive ? 'Suspend' : 'Activate'}
+                                </button>
+                                {canDeleteTarget(pu.email, pu.isOwner) && (
+                                  <button
+                                    type="button"
+                                    className="adm-btn adm-btn-danger"
+                                    style={{ padding: '5px 10px', fontSize: '11.5px' }}
+                                    onClick={() =>
+                                      setDeleteTarget({
+                                        email: pu.email,
+                                        name: pu.name,
+                                        role: pu.role === 'admin' ? 'Admin' : 'Member',
+                                      })
+                                    }
+                                  >
+                                    <Trash2 size={13} strokeWidth={2} />
+                                    <span>Delete</span>
+                                  </button>
+                                )}
+                              </>
+                            )}
+                          </div>
                         </td>
                       </tr>
                     ))
@@ -993,6 +1168,44 @@ export const WorkforceView: React.FC<WorkforceViewProps> = ({
                     <span>TDS Est: {formatInr(previewSalary.tdsMonthly)}/mo</span>
                   </div>
                 </div>
+
+                {/* Portal Login Access & Role Provisioning */}
+                <div
+                  style={{
+                    padding: '14px',
+                    borderRadius: '10px',
+                    background: 'var(--adm-surface-light)',
+                    border: '1px solid var(--adm-border)',
+                    display: 'grid',
+                    gridTemplateColumns: '1fr 1fr',
+                    gap: '12px',
+                  }}
+                >
+                  <div>
+                    <label className="adm-form-label">Portal Access Role</label>
+                    <select
+                      className="adm-select"
+                      value={newEmp.portalRole}
+                      onChange={(e) => setNewEmp({ ...newEmp, portalRole: e.target.value as 'member' | 'admin' })}
+                    >
+                      <option value="member">Member / Employee Portal</option>
+                      <option value="admin">Admin (Full Access &amp; CMS)</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="adm-form-label">Initial Login Password (Optional)</label>
+                    <input
+                      type="password"
+                      className="adm-input"
+                      placeholder="Leave blank for Google / default"
+                      value={newEmp.portalPassword}
+                      onChange={(e) => setNewEmp({ ...newEmp, portalPassword: e.target.value })}
+                    />
+                  </div>
+                  <div style={{ gridColumn: '1 / -1', fontSize: '11.5px', color: 'var(--adm-text-muted)' }}>
+                    Registered work email will immediately be authorized for direct Google Sign-In and email login.
+                  </div>
+                </div>
               </div>
 
               <div className="adm-modal-footer">
@@ -1011,7 +1224,18 @@ export const WorkforceView: React.FC<WorkforceViewProps> = ({
       {/* EMPLOYEE 360 PROFILE MODAL */}
       {selectedEmp && (
         <div className="adm-modal-backdrop" onClick={() => setSelectedEmp(null)}>
-          <div className="adm-modal-panel" style={{ maxWidth: '760px' }} onClick={(e) => e.stopPropagation()}>
+          <div
+            className="adm-modal-panel"
+            style={{
+              maxWidth: '760px',
+              width: '100%',
+              height: '580px',
+              maxHeight: '88vh',
+              display: 'flex',
+              flexDirection: 'column',
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="adm-modal-header">
               <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
                 <div className="hr-avatar-circle" style={{ background: selectedEmp.avatarColor, width: '42px', height: '42px' }}>
@@ -1050,7 +1274,7 @@ export const WorkforceView: React.FC<WorkforceViewProps> = ({
               ))}
             </div>
 
-            <div className="adm-modal-body">
+            <div className="adm-modal-body" style={{ flex: 1, overflowY: 'auto', minHeight: 0 }}>
               {profileTab === 'overview' && (
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px', fontSize: '13px' }}>
                   <div>
@@ -1087,6 +1311,60 @@ export const WorkforceView: React.FC<WorkforceViewProps> = ({
                         </div>
                       </div>
                     )}
+                  {isAdmin && (
+                    <div style={{ gridColumn: '1 / -1', paddingTop: '10px', borderTop: '1px solid var(--adm-border)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px' }}>
+                      <div>
+                        <div className="adm-form-label">Portal Access &amp; Role</div>
+                        <div style={{ fontSize: '12px', color: 'var(--adm-text-muted)' }}>
+                          Current Portal Access: {(selectedEmp.portalRole || 'member') === 'admin' ? 'Administrator' : 'Member'}
+                          {selectedEmp.isOwner ? ' (Owner)' : ''}
+                        </div>
+                      </div>
+                      <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
+                        <select
+                          className="adm-select"
+                          style={{ padding: '6px 10px', fontSize: '12.5px', width: '140px' }}
+                          value={selectedEmp.portalRole || 'member'}
+                          onChange={(ev) =>
+                            handleRoleChangeByEmail(selectedEmp.email, ev.target.value as 'member' | 'admin')
+                          }
+                        >
+                          <option value="member">Member</option>
+                          <option value="admin">Admin</option>
+                        </select>
+                        {!selectedEmp.isOwner && (
+                          <>
+                            <button
+                              type="button"
+                              className={selectedEmp.portalActive !== false ? 'adm-btn adm-btn-outline-danger' : 'adm-btn-approve'}
+                              style={{ padding: '6px 10px', fontSize: '12px' }}
+                              onClick={() => handleTogglePortalActive(selectedEmp.email, selectedEmp.portalActive !== false)}
+                            >
+                              {selectedEmp.portalActive !== false ? 'Suspend Login' : 'Activate Login'}
+                            </button>
+                            {canDeleteTarget(selectedEmp.email, selectedEmp.isOwner) && (
+                              <button
+                                type="button"
+                                className="adm-btn adm-btn-danger"
+                                style={{ padding: '6px 10px', fontSize: '12px' }}
+                                onClick={() =>
+                                  setDeleteTarget({
+                                    email: selectedEmp.email,
+                                    name: selectedEmp.fullName,
+                                    role: (selectedEmp.portalRole || 'member') === 'admin' ? 'Admin' : 'Member',
+                                    employeeId: selectedEmp.id,
+                                  })
+                                }
+                              >
+                                <Trash2 size={14} strokeWidth={2} />
+                                <span>Delete User</span>
+                              </button>
+                            )}
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -1237,6 +1515,79 @@ export const WorkforceView: React.FC<WorkforceViewProps> = ({
                   )}
                 </div>
               )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ADMIN-ONLY DELETE USER CONFIRMATION POPUP */}
+      {isAdmin && deleteTarget && (
+        <div
+          className="adm-modal-backdrop"
+          style={{ zIndex: 1350 }}
+          onClick={() => {
+            if (!isDeletingUser) setDeleteTarget(null);
+          }}
+        >
+          <div
+            className="adm-modal-panel"
+            style={{ maxWidth: '440px', width: '100%' }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="adm-modal-header">
+              <h2 style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '17px' }}>
+                <Trash2 size={18} strokeWidth={2} color="#e11d48" />
+                <span>Delete User Account</span>
+              </h2>
+              <button
+                type="button"
+                className="adm-drawer-close"
+                disabled={isDeletingUser}
+                onClick={() => setDeleteTarget(null)}
+              >
+                ✕
+              </button>
+            </div>
+            <div className="adm-modal-body" style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+              <p style={{ margin: 0, fontSize: '13.5px', lineHeight: 1.5, color: 'var(--adm-text)' }}>
+                Are you sure you want to permanently delete this account?
+              </p>
+              <div
+                style={{
+                  padding: '12px 14px',
+                  borderRadius: '10px',
+                  background: 'rgba(225, 29, 72, 0.08)',
+                  border: '1px solid rgba(225, 29, 72, 0.25)',
+                }}
+              >
+                <div style={{ fontWeight: 700, fontSize: '14px', color: 'var(--adm-text)' }}>
+                  {deleteTarget.name}
+                </div>
+                <div style={{ fontSize: '12.5px', color: 'var(--adm-text-muted)', marginTop: '2px' }}>
+                  {deleteTarget.email} &bull; {deleteTarget.role}
+                </div>
+              </div>
+              <div style={{ fontSize: '12px', color: 'var(--adm-text-muted)', lineHeight: 1.45 }}>
+                This will immediately revoke their portal login, delete their user account, and remove them from the Workforce Directory.
+              </div>
+            </div>
+            <div className="adm-modal-footer">
+              <button
+                type="button"
+                className="adm-btn adm-btn-secondary"
+                disabled={isDeletingUser}
+                onClick={() => setDeleteTarget(null)}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="adm-btn adm-btn-danger"
+                disabled={isDeletingUser}
+                onClick={handleConfirmDeleteUser}
+              >
+                {isDeletingUser ? 'Deleting...' : 'Delete Permanently'}
+              </button>
             </div>
           </div>
         </div>

@@ -164,7 +164,13 @@ export const hrApi = {
   },
 
   // Employees
-  async createEmployee(payload: Partial<HrEmployee> & { annualCtc?: number }): Promise<HrEmployee> {
+  async createEmployee(
+    payload: Partial<HrEmployee> & {
+      annualCtc?: number;
+      portalRole?: 'admin' | 'member';
+      portalPassword?: string;
+    }
+  ): Promise<HrEmployee> {
     const res = await hrRequest<HrEmployee>('/employees', {
       method: 'POST',
       body: JSON.stringify(payload),
@@ -198,6 +204,10 @@ export const hrApi = {
       shiftId: payload.shiftId || 'shift-general',
       shiftName: payload.shiftName || 'Studio General Shift',
       avatarColor: payload.avatarColor || '#ff5121',
+      portalRole: payload.portalRole || 'member',
+      portalActive: payload.status !== 'Separated',
+      isOwner: false,
+      passwordSet: Boolean(payload.portalPassword && payload.portalPassword.length >= 6),
       bankDetails: payload.bankDetails || {
         bankName: 'HDFC Bank',
         accountNumber: '',
@@ -300,6 +310,15 @@ export const hrApi = {
     saveLocalSnapshot({
       ...hrCache,
       employees: hrCache.employees.filter((e) => e.id !== id),
+    });
+  },
+
+  removeEmployeeLocalByEmail(email: string): void {
+    const clean = (email || '').toLowerCase().trim();
+    if (!clean) return;
+    saveLocalSnapshot({
+      ...hrCache,
+      employees: hrCache.employees.filter((e) => (e.email || '').toLowerCase().trim() !== clean),
     });
   },
 
@@ -936,27 +955,63 @@ export const hrApi = {
     });
   },
 
-  async interactAnnouncement(id: string, action: 'like' | 'vote', optionId?: string): Promise<void> {
-    await hrRequest(`/announcements/${id}/interact`, {
+  async interactAnnouncement(
+    id: string,
+    action: 'like' | 'unlike' | 'vote' | 'comment',
+    optionId?: string,
+    commentPayload?: { text: string; author?: string; authorEmail?: string; authorAvatar?: string }
+  ): Promise<HrAnnouncement | null> {
+    const res = await hrRequest<HrAnnouncement>(`/announcements/${id}/interact`, {
       method: 'PATCH',
-      body: JSON.stringify({ action, optionId }),
-    });
-    saveLocalSnapshot({
-      ...hrCache,
-      announcements: hrCache.announcements.map((a) => {
-        if (a.id !== id) return a;
-        if (action === 'like') return { ...a, likes: a.likes + 1 };
-        if (action === 'vote' && optionId) {
-          return {
-            ...a,
-            pollOptions: a.pollOptions.map((o) =>
-              o.id === optionId ? { ...o, votes: o.votes + 1 } : o
-            ),
-          };
-        }
-        return a;
+      body: JSON.stringify({
+        action,
+        optionId,
+        text: commentPayload?.text,
       }),
     });
+
+    if (res.ok && res.data) {
+      const updatedPost = res.data;
+      const exists = hrCache.announcements.some((a) => a.id === updatedPost.id);
+      const nextAnnouncements = exists
+        ? hrCache.announcements.map((a) => (a.id === updatedPost.id ? { ...a, ...updatedPost } : a))
+        : [...hrCache.announcements, updatedPost];
+      saveLocalSnapshot({ ...hrCache, announcements: nextAnnouncements });
+      return updatedPost;
+    }
+
+    const nextAnnouncements = hrCache.announcements.map((a) => {
+      if (a.id !== id) return a;
+      if (action === 'like') return { ...a, likes: (a.likes || 0) + 1 };
+      if (action === 'unlike') return { ...a, likes: Math.max(0, (a.likes || 0) - 1) };
+      if (action === 'comment' && commentPayload?.text) {
+        return {
+          ...a,
+          comments: [
+            ...(a.comments || []),
+            {
+              id: `cmt-${Date.now()}`,
+              author: commentPayload.author || 'Team Member',
+              authorEmail: commentPayload.authorEmail || '',
+              authorAvatar: commentPayload.authorAvatar || '',
+              text: commentPayload.text,
+              createdAt: new Date().toISOString(),
+            },
+          ],
+        };
+      }
+      if (action === 'vote' && optionId) {
+        return {
+          ...a,
+          pollOptions: a.pollOptions.map((o) =>
+            o.id === optionId ? { ...o, votes: o.votes + 1 } : o
+          ),
+        };
+      }
+      return a;
+    });
+    saveLocalSnapshot({ ...hrCache, announcements: nextAnnouncements });
+    return nextAnnouncements.find((a) => a.id === id) || null;
   },
 
   async createPolicy(payload: Partial<HrPolicy>): Promise<HrPolicy> {

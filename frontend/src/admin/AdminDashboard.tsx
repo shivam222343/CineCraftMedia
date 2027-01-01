@@ -25,8 +25,6 @@ import {
   apiApproveAdminRequest,
   apiRejectAdminRequest,
   apiDismissPasswordPrompt,
-  apiUpdateUserProfile,
-  apiUploadProfileAvatar,
   getAssetDisplayUrl,
   isAdminRole,
 } from './api';
@@ -39,6 +37,7 @@ import {
 } from './mockData';
 
 import { CmsStudioView } from './CmsStudioView';
+import { ProfileView } from './ProfileView';
 import { AdminAuthModal } from './AdminAuthModal';
 import { useTheme } from '../context/ThemeContext';
 import { CinecraftMediaLogo } from '../Components/Icons';
@@ -71,7 +70,8 @@ export type AdminTab =
   | 'performance'
   | 'assets'
   | 'meetings'
-  | 'operations';
+  | 'operations'
+  | 'profile';
 
 interface AdminDashboardProps {
   onBackToPublicSite: () => void;
@@ -98,6 +98,7 @@ const TAB_CONFIG: Record<
   assets: { label: 'Assets & Desk', path: '/admin/assets', title: 'Assets & Helpdesk', group: 'HROne Suite' },
   meetings: { label: 'Meetings', path: '/admin/meetings', title: 'Meetings & 1-on-1s', group: 'HROne Suite' },
   operations: { label: 'Operations', path: '/admin/operations', title: 'Client Operations & CRM', group: 'Operations' },
+  profile: { label: 'My Profile', path: '/admin/profile', title: 'My Profile & Account', group: 'HROne Suite' },
 };
 
 const parseTabFromPath = (path: string): AdminTab => {
@@ -118,6 +119,7 @@ const parseTabFromPath = (path: string): AdminTab => {
   if (clean.endsWith('/assets') || clean.endsWith('/helpdesk') || clean.endsWith('/policies')) return 'assets';
   if (clean.endsWith('/meetings')) return 'meetings';
   if (clean.endsWith('/operations') || clean.endsWith('/client-operations') || clean.endsWith('/leads')) return 'operations';
+  if (clean.endsWith('/profile') || clean.endsWith('/my-profile')) return 'profile';
   return 'dashboard';
 };
 
@@ -130,7 +132,7 @@ const isPublicSectionTab = (tab: AdminTab): tab is PublicSectionSlug =>
   tab === 'site-footer' ||
   tab === 'site-social';
 
-const MEMBER_ALLOWED_TABS: AdminTab[] = [
+const MEMBER_DOCK_TABS: AdminTab[] = [
   'dashboard',
   'workforce',
   'attendance',
@@ -139,6 +141,11 @@ const MEMBER_ALLOWED_TABS: AdminTab[] = [
   'performance',
   'assets',
   'meetings',
+];
+
+const MEMBER_ALLOWED_TABS: AdminTab[] = [
+  ...MEMBER_DOCK_TABS,
+  'profile',
 ];
 
 const isTabAllowedForUser = (tab: AdminTab, user: AdminUser | null): boolean => {
@@ -163,6 +170,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBackToPublicSi
 
   const contentBodyRef = useRef<HTMLDivElement>(null);
   const sidebarNavRef = useRef<HTMLElement>(null);
+  const searchWrapRef = useRef<HTMLDivElement>(null);
 
   // UI Shell State (HROne slim rail pin + global search + app launcher)
   const [sidebarPinned, setSidebarPinned] = useState<boolean>(false);
@@ -200,14 +208,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBackToPublicSi
   const [passwordStatus, setPasswordStatus] = useState<{ msg: string; type: 'success' | 'error' } | null>(null);
   const [isSavingPassword, setIsSavingPassword] = useState<boolean>(false);
 
-  // User Profile Management Modal (name, photo upload, role info, password shortcut)
-  const [showProfileModal, setShowProfileModal] = useState<boolean>(false);
-  const [profileName, setProfileName] = useState<string>('');
-  const [profilePhone, setProfilePhone] = useState<string>('');
-  const [profileDesignation, setProfileDesignation] = useState<string>('');
-  const [profileAvatarUrl, setProfileAvatarUrl] = useState<string>('');
-  const [isSavingProfile, setIsSavingProfile] = useState<boolean>(false);
-  const [isUploadingAvatar, setIsUploadingAvatar] = useState<boolean>(false);
   const [globalToast, setGlobalToast] = useState<string | null>(null);
 
   const showGlobalToast = useCallback((msg: string) => {
@@ -291,48 +291,82 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBackToPublicSi
     }
   }, [currentUser, refreshHrData]);
 
-  // 2. Real-time WebSocket connection for active admin to receive live candidate requests
+  // 2. Real-time WebSocket connection for ALL authenticated users (live feed likes/comments/posts + admin access requests)
   useEffect(() => {
-    if (!currentUser || !isAdmin) return;
+    if (!currentUser) return;
     let isMounted = true;
     let ws: WebSocket | null = null;
+    let reconnectTimer: number | null = null;
 
-    try {
-      const wsUrl = getSocketUrl();
-      ws = new WebSocket(wsUrl);
+    const connectSocket = () => {
+      if (!isMounted) return;
+      try {
+        const wsUrl = getSocketUrl();
+        ws = new WebSocket(wsUrl);
 
-      ws.onopen = () => {
-        ws?.send(JSON.stringify({ type: 'subscribe_admin', token: getStoredToken() }));
-      };
-
-      ws.onmessage = (event) => {
-        if (!isMounted) return;
-        try {
-          const data = JSON.parse(event.data);
-          if (data.type === 'new_access_request' && data.request) {
-            setNotifications((prev) => {
-              const exists = prev.some((n) => n.id === data.request.id);
-              if (exists) return prev;
-              return [data.request, ...prev];
-            });
-            setHasUnread(true);
-          } else if (data.type === 'request_status_update') {
-            setNotifications((prev) =>
-              prev.map((n) =>
-                n.email === data.email ? { ...n, status: data.status } : n
-              )
-            );
+        ws.onopen = () => {
+          const token = getStoredToken();
+          ws?.send(JSON.stringify({ type: 'subscribe_portal', token }));
+          if (isAdmin) {
+            ws?.send(JSON.stringify({ type: 'subscribe_admin', token }));
           }
-        } catch {
-          // Ignore non-json socket messages
-        }
-      };
-    } catch (err) {
-      console.warn('[Admin WS] Error initializing admin socket:', err);
-    }
+        };
+
+        ws.onmessage = (event) => {
+          if (!isMounted) return;
+          try {
+            const data = JSON.parse(event.data);
+            if (isAdmin && data.type === 'new_access_request' && data.request) {
+              setNotifications((prev) => {
+                const exists = prev.some((n) => n.id === data.request.id);
+                if (exists) return prev;
+                return [data.request, ...prev];
+              });
+              setHasUnread(true);
+            } else if (isAdmin && data.type === 'request_status_update') {
+              setNotifications((prev) =>
+                prev.map((n) =>
+                  n.email === data.email ? { ...n, status: data.status } : n
+                )
+              );
+            } else if (data.type === 'feed_post_updated' && data.post?.id) {
+              const updatedPost = data.post;
+              setHrData((prev) => {
+                const exists = prev.announcements.some((a) => a.id === updatedPost.id);
+                const nextAnnouncements = exists
+                  ? prev.announcements.map((a) =>
+                      a.id === updatedPost.id ? { ...a, ...updatedPost } : a
+                    )
+                  : [...prev.announcements, updatedPost];
+                return { ...prev, announcements: nextAnnouncements };
+              });
+            } else if (data.type === 'feed_post_created' && data.post?.id) {
+              const newPost = data.post;
+              setHrData((prev) => {
+                if (prev.announcements.some((a) => a.id === newPost.id)) return prev;
+                return { ...prev, announcements: [newPost, ...prev.announcements] };
+              });
+            }
+          } catch {
+            // Ignore non-json socket messages
+          }
+        };
+
+        ws.onclose = () => {
+          if (isMounted) {
+            reconnectTimer = window.setTimeout(connectSocket, 4000);
+          }
+        };
+      } catch (err) {
+        console.warn('[Portal WS] Error initializing socket:', err);
+      }
+    };
+
+    connectSocket();
 
     return () => {
       isMounted = false;
+      if (reconnectTimer) window.clearTimeout(reconnectTimer);
       if (ws) ws.close();
     };
   }, [currentUser, isAdmin]);
@@ -550,51 +584,38 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBackToPublicSi
     setPasswordStatus(null);
   };
 
-  const openProfileModal = () => {
-    if (!currentUser) return;
-    setProfileName(currentUser.name || '');
-    setProfilePhone(currentUser.phone || '');
-    setProfileDesignation(currentUser.designation || '');
-    setProfileAvatarUrl(currentUser.avatar || '');
-    setShowProfileModal(true);
-  };
+  // Close search dropdown & overlay popups on click-outside or Escape
+  useEffect(() => {
+    if (!isSearchFocused && !appLauncherOpen && !isDrawerOpen && !showSetPasswordModal) return;
 
-  const handleAvatarUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setIsUploadingAvatar(true);
-    const res = await apiUploadProfileAvatar(file);
-    setIsUploadingAvatar(false);
-    e.target.value = '';
-    if (res.success && res.avatar) {
-      setProfileAvatarUrl(res.avatar);
-      setCurrentUser((prev) => (prev ? { ...prev, avatar: res.avatar } : prev));
-      await refreshHrData();
-      showGlobalToast('Profile photo updated');
-    } else {
-      showGlobalToast(res.message || 'Photo upload failed');
-    }
-  };
+    const handleOutsideClick = (event: MouseEvent | TouchEvent) => {
+      const target = event.target as Node | null;
+      if (!target) return;
+      if (isSearchFocused && searchWrapRef.current && !searchWrapRef.current.contains(target)) {
+        setIsSearchFocused(false);
+      }
+    };
 
-  const handleSaveProfile = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setIsSavingProfile(true);
-    const res = await apiUpdateUserProfile({
-      name: profileName.trim(),
-      avatar: profileAvatarUrl.trim(),
-      phone: profilePhone.trim(),
-      designation: profileDesignation.trim(),
-    });
-    setIsSavingProfile(false);
-    if (res.success && res.user) {
-      setCurrentUser(res.user);
-      await refreshHrData();
-      setShowProfileModal(false);
-      showGlobalToast('Profile updated');
-    } else {
-      showGlobalToast(res.message || 'Failed to update profile');
-    }
-  };
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      setIsSearchFocused(false);
+      if (appLauncherOpen) setAppLauncherOpen(false);
+      if (isDrawerOpen) setIsDrawerOpen(false);
+      if (showSetPasswordModal) {
+        setShowSetPasswordModal(false);
+        setPasswordStatus(null);
+      }
+    };
+
+    document.addEventListener('mousedown', handleOutsideClick);
+    document.addEventListener('touchstart', handleOutsideClick, { passive: true });
+    document.addEventListener('keydown', handleEscape);
+    return () => {
+      document.removeEventListener('mousedown', handleOutsideClick);
+      document.removeEventListener('touchstart', handleOutsideClick);
+      document.removeEventListener('keydown', handleEscape);
+    };
+  }, [isSearchFocused, appLauncherOpen, isDrawerOpen, showSetPasswordModal]);
 
   const handleLogout = async () => {
     try {
@@ -716,7 +737,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBackToPublicSi
         </div>
 
         {/* Center Command Search Bar */}
-        <div className="hr-top-search-center">
+        <div ref={searchWrapRef} className="hr-top-search-center">
           <div className="hr-top-search-box">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#ff5121" strokeWidth="2.4">
               <circle cx="11" cy="11" r="8"></circle>
@@ -835,10 +856,15 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBackToPublicSi
           <button
             type="button"
             className="hr-top-icon-btn"
-            title={`Manage My Profile (${currentUser.name})`}
+            title={`My Profile (${currentUser.name})`}
             aria-label="My Profile"
-            onClick={openProfileModal}
-            style={{ padding: 0, overflow: 'hidden' }}
+            onClick={() => handleTabClick('profile')}
+            style={{
+              padding: 0,
+              overflow: 'hidden',
+              borderColor: activeTab === 'profile' ? '#ff5121' : undefined,
+              boxShadow: activeTab === 'profile' ? '0 0 0 2px rgba(255, 81, 33, 0.32)' : undefined,
+            }}
           >
             {currentUser.avatar ? (
               <img
@@ -1136,10 +1162,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBackToPublicSi
 
             {currentUser && (
               <div
-                className="adm-user-mini"
+                className={`adm-user-mini ${activeTab === 'profile' ? 'active' : ''}`}
                 style={{ cursor: 'pointer' }}
-                onClick={openProfileModal}
-                title={`Manage Profile: ${currentUser.name} (${currentUser.email})`}
+                onClick={() => handleTabClick('profile')}
+                title={`Open My Profile: ${currentUser.name} (${currentUser.email})`}
               >
                 {currentUser.avatar ? (
                   <img src={getAssetDisplayUrl(currentUser.avatar)} alt={currentUser.name} className="adm-user-avatar" />
@@ -1232,7 +1258,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBackToPublicSi
                       <>
                         {(isAdmin
                           ? (['dashboard', 'workforce', 'attendance', 'leaves', 'payroll', 'performance', 'assets', 'meetings', 'operations'] as AdminTab[])
-                          : MEMBER_ALLOWED_TABS
+                          : MEMBER_DOCK_TABS
                         ).map((hrTab) => (
                           <button
                             key={hrTab}
@@ -1321,6 +1347,18 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBackToPublicSi
             )}
 
             {isAdmin && activeTab === 'operations' && <OperationsCrmView />}
+
+            {activeTab === 'profile' && (
+              <ProfileView
+                currentUser={currentUser}
+                isAdmin={isAdmin}
+                hrData={hrData}
+                onUserUpdated={setCurrentUser}
+                onRefreshHr={refreshHrData}
+                onNotify={showGlobalToast}
+                onNavigateTab={handleTabClick}
+              />
+            )}
           </div>
 
           {/* Floating Theme Toggle (Bottom Right) */}
@@ -1408,7 +1446,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBackToPublicSi
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(145px, 1fr))', gap: '10px' }}>
                 {(isAdmin
-                  ? (['dashboard', 'workforce', 'attendance', 'leaves', 'payroll', 'performance', 'assets', 'meetings', 'operations'] as AdminTab[])
+                  ? (['dashboard', 'workforce', 'attendance', 'leaves', 'payroll', 'performance', 'assets', 'meetings', 'operations', 'profile'] as AdminTab[])
                   : MEMBER_ALLOWED_TABS
                 ).map((k) => (
                   <button
@@ -1586,9 +1624,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBackToPublicSi
 
       {/* Set Password Modal for First-time Google OAuth Admins */}
       {showSetPasswordModal && (
-        <div className="adm-modal-backdrop" style={{ zIndex: 1300, padding: '20px', overflow: 'hidden' }}>
+        <div
+          className="adm-modal-backdrop"
+          style={{ zIndex: 1300, padding: '20px', overflow: 'hidden' }}
+          onClick={handleCloseSetPasswordModal}
+        >
           <div
             className="adm-modal-panel adm-auth-modal-panel"
+            onClick={(e) => e.stopPropagation()}
             style={{
               maxWidth: '420px',
               width: '100%',
@@ -1607,10 +1650,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBackToPublicSi
             </div>
 
             <h3 style={{ margin: '0 0 4px', fontSize: '16px', fontWeight: 700, color: 'var(--adm-text)' }}>
-              Set Your Admin Password
+              {isAdmin ? 'Set Your Admin Password' : 'Set Your Account Password'}
             </h3>
             <p style={{ margin: '0 0 16px', fontSize: '12.5px', color: 'var(--adm-text-muted)', lineHeight: '1.4' }}>
-              Welcome! Since you logged in with Google, please configure an admin password to enable direct email &amp; password login.
+              Welcome! Since you logged in with Google, please configure a portal password to enable direct email &amp; password login.
             </p>
 
             {passwordStatus && (
@@ -1698,141 +1741,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBackToPublicSi
               >
                 {dontShowPwdAgain ? 'Skip & Close' : 'Remind Me Later'}
               </button>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* User Profile & Photo Management Modal */}
-      {showProfileModal && currentUser && (
-        <div
-          className="adm-modal-backdrop"
-          style={{ zIndex: 1250 }}
-          onClick={() => setShowProfileModal(false)}
-        >
-          <div
-            className="adm-modal-panel"
-            style={{ maxWidth: '480px', width: '100%' }}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="adm-modal-header">
-              <h2>My Profile &amp; Photo</h2>
-              <button type="button" className="adm-drawer-close" onClick={() => setShowProfileModal(false)}>
-                ✕
-              </button>
-            </div>
-            <form onSubmit={handleSaveProfile}>
-              <div className="adm-modal-body" style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
-                  {profileAvatarUrl ? (
-                    <img
-                      src={getAssetDisplayUrl(profileAvatarUrl)}
-                      alt={profileName || currentUser.name}
-                      style={{
-                        width: '68px',
-                        height: '68px',
-                        borderRadius: '50%',
-                        objectFit: 'cover',
-                        border: '2px solid var(--adm-border)',
-                      }}
-                    />
-                  ) : (
-                    <div
-                      className="hr-avatar-circle"
-                      style={{ width: '68px', height: '68px', fontSize: '20px', background: '#ff5121' }}
-                    >
-                      {userInitials}
-                    </div>
-                  )}
-                  <div style={{ flex: 1 }}>
-                    <div style={{ fontSize: '14px', fontWeight: 700, color: 'var(--adm-text)' }}>
-                      {currentUser.email}
-                    </div>
-                    <div style={{ fontSize: '12px', color: 'var(--adm-text-muted)', marginBottom: '8px' }}>
-                      Role: {isAdmin ? 'Administrator' : 'Studio Member'}
-                    </div>
-                    <label
-                      className="adm-btn adm-btn-secondary"
-                      style={{ padding: '6px 12px', fontSize: '12px', cursor: 'pointer', display: 'inline-flex' }}
-                    >
-                      <span>{isUploadingAvatar ? 'Uploading Photo...' : 'Upload Profile Image'}</span>
-                      <input
-                        type="file"
-                        accept="image/*"
-                        style={{ display: 'none' }}
-                        disabled={isUploadingAvatar}
-                        onChange={handleAvatarUpload}
-                      />
-                    </label>
-                  </div>
-                </div>
-
-                <div>
-                  <label className="adm-form-label">Display Name</label>
-                  <input
-                    className="adm-input"
-                    value={profileName}
-                    onChange={(e) => setProfileName(e.target.value)}
-                    placeholder="Your display name"
-                    required
-                  />
-                </div>
-
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
-                  <div>
-                    <label className="adm-form-label">Phone Number</label>
-                    <input
-                      className="adm-input"
-                      value={profilePhone}
-                      onChange={(e) => setProfilePhone(e.target.value)}
-                      placeholder="+91 98..."
-                    />
-                  </div>
-                  <div>
-                    <label className="adm-form-label">Role / Title</label>
-                    <input
-                      className="adm-input"
-                      value={profileDesignation}
-                      onChange={(e) => setProfileDesignation(e.target.value)}
-                      placeholder="e.g. Colorist / Producer"
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <label className="adm-form-label">Or Profile Image URL</label>
-                  <input
-                    className="adm-input"
-                    value={profileAvatarUrl}
-                    onChange={(e) => setProfileAvatarUrl(e.target.value)}
-                    placeholder="https://... or /uploads/..."
-                  />
-                </div>
-
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingTop: '6px', borderTop: '1px solid var(--adm-border)' }}>
-                  <button
-                    type="button"
-                    className="hr-link-action"
-                    onClick={() => {
-                      setShowProfileModal(false);
-                      setShowSetPasswordModal(true);
-                    }}
-                  >
-                    {currentUser.passwordSet ? 'Change Login Password' : 'Set Login Password'}
-                  </button>
-                  <span style={{ fontSize: '11.5px', color: 'var(--adm-text-muted)' }}>
-                    {currentUser.passwordSet ? 'Email + password enabled' : 'Google sign-in active'}
-                  </span>
-                </div>
-              </div>
-              <div className="adm-modal-footer">
-                <button type="button" className="adm-btn adm-btn-secondary" onClick={() => setShowProfileModal(false)}>
-                  Cancel
-                </button>
-                <button type="submit" className="adm-btn adm-btn-primary" disabled={isSavingProfile}>
-                  {isSavingProfile ? 'Saving...' : 'Save Profile'}
-                </button>
-              </div>
             </form>
           </div>
         </div>

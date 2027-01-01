@@ -8,6 +8,8 @@ let wss = null;
 const candidateClients = new Map();
 // adminClients: Set of ws connections
 const adminClients = new Set();
+// portalClients: Set of ws connections (both Admins & Members for realtime HR feed)
+const portalClients = new Set();
 
 const extractTokenFromCookie = (cookieHeader = '') => {
   if (!cookieHeader || typeof cookieHeader !== 'string') return null;
@@ -18,18 +20,26 @@ const extractTokenFromCookie = (cookieHeader = '') => {
   return match ? decodeURIComponent(match.slice('cinecraft_token='.length)) : null;
 };
 
-const verifyAdminSocketToken = (token) => {
+const verifyPortalSocketToken = (token) => {
   if (!token || typeof token !== 'string') return null;
   try {
     const jwtSecret = process.env.JWT_SECRET || 'super_secret_jwt_key_cinecraft_2026_change_in_production';
     const decoded = jwt.verify(token, jwtSecret);
-    if (decoded && (decoded.role === 'admin' || decoded.role === 'superadmin')) {
+    if (decoded && decoded.email) {
       return decoded;
     }
     return null;
   } catch {
     return null;
   }
+};
+
+const verifyAdminSocketToken = (token) => {
+  const decoded = verifyPortalSocketToken(token);
+  if (decoded && (decoded.role === 'admin' || decoded.role === 'superadmin')) {
+    return decoded;
+  }
+  return null;
 };
 
 export const initSocketServer = (server) => {
@@ -39,6 +49,7 @@ export const initSocketServer = (server) => {
     wss.on('connection', (ws, req) => {
       let clientEmail = null;
       let isAdmin = false;
+      let isPortal = false;
       const cookieToken = extractTokenFromCookie(req?.headers?.cookie || '');
 
       ws.on('message', (message) => {
@@ -61,6 +72,30 @@ export const initSocketServer = (server) => {
             );
           }
 
+          // Authenticated Portal user (Admin or Member) listening for realtime feed likes/comments/posts
+          if (data.type === 'subscribe_portal') {
+            const portalUser = verifyPortalSocketToken(data.token || cookieToken);
+            if (!portalUser) {
+              ws.send(
+                JSON.stringify({
+                  type: 'portal_auth_error',
+                  message: 'Unauthorized portal socket subscription.',
+                  timestamp: new Date().toISOString(),
+                })
+              );
+              return;
+            }
+            isPortal = true;
+            portalClients.add(ws);
+            ws.send(
+              JSON.stringify({
+                type: 'portal_subscribed',
+                email: portalUser.email,
+                timestamp: new Date().toISOString(),
+              })
+            );
+          }
+
           // Active Admin listening for live access requests (JWT verified via token or HttpOnly cookie)
           if (data.type === 'subscribe_admin') {
             const adminUser = verifyAdminSocketToken(data.token || cookieToken);
@@ -75,7 +110,9 @@ export const initSocketServer = (server) => {
               return;
             }
             isAdmin = true;
+            isPortal = true;
             adminClients.add(ws);
+            portalClients.add(ws);
             ws.send(
               JSON.stringify({
                 type: 'admin_subscribed',
@@ -99,6 +136,9 @@ export const initSocketServer = (server) => {
         if (isAdmin) {
           adminClients.delete(ws);
         }
+        if (isPortal) {
+          portalClients.delete(ws);
+        }
       });
 
       ws.on('error', () => {
@@ -107,6 +147,9 @@ export const initSocketServer = (server) => {
         }
         if (isAdmin) {
           adminClients.delete(ws);
+        }
+        if (isPortal) {
+          portalClients.delete(ws);
         }
       });
     });
@@ -156,6 +199,29 @@ export const notifyRequestStatusChanged = ({ email, status, token, permanentGran
   // Also broadcast to active admin clients
   for (const client of adminClients) {
     if (client.readyState === WebSocket.OPEN) {
+      client.send(payload);
+    }
+  }
+};
+
+export const notifyFeedPostUpdated = (post, actorEmail = '', eventType = 'feed_post_updated') => {
+  const payload = JSON.stringify({
+    type: eventType,
+    postId: post?.id || '',
+    post,
+    actorEmail: String(actorEmail || '').toLowerCase().trim(),
+    timestamp: new Date().toISOString(),
+  });
+
+  const sent = new Set();
+  for (const client of portalClients) {
+    if (client.readyState === WebSocket.OPEN) {
+      client.send(payload);
+      sent.add(client);
+    }
+  }
+  for (const client of adminClients) {
+    if (!sent.has(client) && client.readyState === WebSocket.OPEN) {
       client.send(payload);
     }
   }

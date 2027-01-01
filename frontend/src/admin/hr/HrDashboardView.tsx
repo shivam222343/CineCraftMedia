@@ -87,10 +87,49 @@ export const HrDashboardView: React.FC<HrDashboardViewProps> = ({
   const [widgets, setWidgets] = useState(INITIAL_WIDGETS);
   const [showFeedFilterMenu, setShowFeedFilterMenu] = useState(false);
   const [openPostMenuId, setOpenPostMenuId] = useState<string | null>(null);
+  const customizePopoverRef = useRef<HTMLDivElement>(null);
+  const feedFilterPopoverRef = useRef<HTMLDivElement>(null);
+  const postMenuPopoverRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!showCustomizeMenu && !showFeedFilterMenu && openPostMenuId === null) return;
+
+    const handleOutsideClick = (event: MouseEvent | TouchEvent) => {
+      const target = event.target as Node | null;
+      if (!target) return;
+      if (showCustomizeMenu && customizePopoverRef.current && !customizePopoverRef.current.contains(target)) {
+        setShowCustomizeMenu(false);
+      }
+      if (showFeedFilterMenu && feedFilterPopoverRef.current && !feedFilterPopoverRef.current.contains(target)) {
+        setShowFeedFilterMenu(false);
+      }
+      if (openPostMenuId !== null && postMenuPopoverRef.current && !postMenuPopoverRef.current.contains(target)) {
+        setOpenPostMenuId(null);
+      }
+    };
+
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setShowCustomizeMenu(false);
+        setShowFeedFilterMenu(false);
+        setOpenPostMenuId(null);
+      }
+    };
+
+    document.addEventListener('mousedown', handleOutsideClick);
+    document.addEventListener('touchstart', handleOutsideClick, { passive: true });
+    document.addEventListener('keydown', handleEscape);
+    return () => {
+      document.removeEventListener('mousedown', handleOutsideClick);
+      document.removeEventListener('touchstart', handleOutsideClick);
+      document.removeEventListener('keydown', handleEscape);
+    };
+  }, [showCustomizeMenu, showFeedFilterMenu, openPostMenuId]);
   const [featuredAcknowledged, setFeaturedAcknowledged] = useState(false);
   const [featuredExpanded, setFeaturedExpanded] = useState(false);
   const [featuredCommentsOpen, setFeaturedCommentsOpen] = useState(false);
   const likesStorageKey = `ccm_feed_likes_${(currentUser.email || 'user').toLowerCase().trim()}`;
+  const myEmailLower = (currentUser.email || '').toLowerCase().trim();
   const [likedPosts, setLikedPosts] = useState<Record<string, boolean>>(() => {
     try {
       const saved = localStorage.getItem(likesStorageKey);
@@ -101,6 +140,31 @@ export const HrDashboardView: React.FC<HrDashboardViewProps> = ({
   });
   const [likeDeltas, setLikeDeltas] = useState<Record<string, number>>({});
   const [heartBursts, setHeartBursts] = useState<Record<string, number>>({});
+
+  // Sync server-persisted likedBy state into local likedPosts when announcements update
+  useEffect(() => {
+    if (!myEmailLower) return;
+    setLikedPosts((prev) => {
+      let changed = false;
+      const next = { ...prev };
+      for (const ann of hrData.announcements) {
+        if (Array.isArray(ann.likedBy) && likeDeltas[ann.id] === undefined) {
+          const serverLiked = ann.likedBy.some((e) => (e || '').toLowerCase().trim() === myEmailLower);
+          if (Boolean(prev[ann.id]) !== serverLiked) {
+            next[ann.id] = serverLiked;
+            changed = true;
+          }
+        }
+      }
+      if (changed) {
+        try {
+          localStorage.setItem(likesStorageKey, JSON.stringify(next));
+        } catch {}
+        return next;
+      }
+      return prev;
+    });
+  }, [hrData.announcements, myEmailLower, likesStorageKey, likeDeltas]);
 
   // Center Feed Composer & Filters
   const [composerOpen, setComposerOpen] = useState(false);
@@ -310,11 +374,13 @@ export const HrDashboardView: React.FC<HrDashboardViewProps> = ({
           },
         ];
 
-  const featuredWithImage = hrData.announcements.find((a) => (a.featured || a.pinned) && a.imageUrl);
+  const featuredPostRecord = hrData.announcements.find((a) => a.id === 'featured');
+  const featuredWithImage = hrData.announcements.find((a) => a.id !== 'featured' && (a.featured || a.pinned) && a.imageUrl);
   const activeFeaturedArtwork =
     featuredWithImage?.imageUrl || feedImages[0]?.url || '/media/vectorImages/WebsiteDesign.png';
 
   const visibleFeed = hrData.announcements.filter((p) => {
+    if (p.id === 'featured') return false;
     if (feedFilter === 'all') return true;
     if (feedFilter === 'featured') return Boolean(p.featured || p.imageUrl || p.pinned);
     return p.type === feedFilter;
@@ -431,9 +497,21 @@ export const HrDashboardView: React.FC<HrDashboardViewProps> = ({
       }, 780);
     }
 
-    if (syncBackend && nextLiked) {
-      // Optimistic frontend state stays red immediately; backend sync runs silently without waiting or resetting
-      void hrApi.interactAnnouncement(postId, 'like').catch(() => {});
+    if (syncBackend) {
+      // Optimistic frontend state stays red immediately; sync server in background for realtime broadcast to other users
+      void hrApi
+        .interactAnnouncement(postId, nextLiked ? 'like' : 'unlike')
+        .then((updated) => {
+          if (updated) {
+            setLikeDeltas((prev) => {
+              if (!(postId in prev)) return prev;
+              const next = { ...prev };
+              delete next[postId];
+              return next;
+            });
+          }
+        })
+        .catch(() => {});
     }
   };
 
@@ -468,11 +546,40 @@ export const HrDashboardView: React.FC<HrDashboardViewProps> = ({
     e.preventDefault();
     const txt = (commentInputs[postId] || '').trim();
     if (!txt) return;
+    const authorName = currentUser.name || 'Team Member';
     setPostComments((prev) => ({
       ...prev,
-      [postId]: [...(prev[postId] || []), { author: currentUser.name || 'Admin', text: txt }],
+      [postId]: [...(prev[postId] || []), { author: authorName, text: txt }],
     }));
     setCommentInputs((prev) => ({ ...prev, [postId]: '' }));
+
+    void hrApi
+      .interactAnnouncement(postId, 'comment', undefined, {
+        text: txt,
+        author: authorName,
+        authorEmail: currentUser.email || '',
+        authorAvatar: currentUser.avatar || '',
+      })
+      .then((updated) => {
+        if (updated && Array.isArray(updated.comments)) {
+          setPostComments((prev) => {
+            if (!(postId in prev)) return prev;
+            const next = { ...prev };
+            delete next[postId];
+            return next;
+          });
+        }
+      })
+      .catch(() => {});
+  };
+
+  const getMergedComments = (postId: string, serverComments?: Array<{ author: string; text: string }>) => {
+    const srv = Array.isArray(serverComments) ? serverComments : [];
+    const loc = postComments[postId] || [];
+    if (loc.length === 0) return srv;
+    const seen = new Set(srv.map((c) => `${c.author}::${c.text}`));
+    const pending = loc.filter((c) => !seen.has(`${c.author}::${c.text}`));
+    return [...srv, ...pending];
   };
 
   // Interactive Monthly Calendar Data Builder
@@ -629,7 +736,7 @@ export const HrDashboardView: React.FC<HrDashboardViewProps> = ({
         </div>
 
         {/* HROne Customize Menu Button */}
-        <div style={{ position: 'relative' }}>
+        <div ref={customizePopoverRef} style={{ position: 'relative' }}>
           <button
             type="button"
             className="hr-customize-btn"
@@ -959,45 +1066,47 @@ export const HrDashboardView: React.FC<HrDashboardViewProps> = ({
           <div className="hr-col-heading-row" style={{ position: 'relative' }}>
             <h2 className="hr-col-title">Feed</h2>
 
-            <button
-              type="button"
-              className="adm-drawer-close"
-              style={{ width: '30px', height: '30px', border: 'none', background: 'transparent' }}
-              title="Filter feed"
-              onClick={() => setShowFeedFilterMenu((v) => !v)}
-            >
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                <line x1="3" y1="6" x2="21" y2="6"></line>
-                <line x1="6" y1="12" x2="18" y2="12"></line>
-                <line x1="10" y1="18" x2="14" y2="18"></line>
-              </svg>
-            </button>
+            <div ref={feedFilterPopoverRef} style={{ position: 'relative' }}>
+              <button
+                type="button"
+                className="adm-drawer-close"
+                style={{ width: '30px', height: '30px', border: 'none', background: 'transparent' }}
+                title="Filter feed"
+                onClick={() => setShowFeedFilterMenu((v) => !v)}
+              >
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                  <line x1="3" y1="6" x2="21" y2="6"></line>
+                  <line x1="6" y1="12" x2="18" y2="12"></line>
+                  <line x1="10" y1="18" x2="14" y2="18"></line>
+                </svg>
+              </button>
 
-            {showFeedFilterMenu && (
-              <div className="hr-menu-popover">
-                {(
-                  [
-                    ['all', 'All Posts'],
-                    ['featured', 'Featured'],
-                    ['kudos', 'Recognition'],
-                    ['announcement', 'Updates'],
-                  ] as const
-                ).map(([fk, label]) => (
-                  <button
-                    key={fk}
-                    type="button"
-                    className="hr-menu-item"
-                    onClick={() => {
-                      setFeedFilter(fk);
-                      setShowFeedFilterMenu(false);
-                    }}
-                  >
-                    <span>{label}</span>
-                    {feedFilter === fk && <span style={{ color: '#ff5121', fontWeight: 700 }}>Active</span>}
-                  </button>
-                ))}
-              </div>
-            )}
+              {showFeedFilterMenu && (
+                <div className="hr-menu-popover">
+                  {(
+                    [
+                      ['all', 'All Posts'],
+                      ['featured', 'Featured'],
+                      ['kudos', 'Recognition'],
+                      ['announcement', 'Updates'],
+                    ] as const
+                  ).map(([fk, label]) => (
+                    <button
+                      key={fk}
+                      type="button"
+                      className="hr-menu-item"
+                      onClick={() => {
+                        setFeedFilter(fk);
+                        setShowFeedFilterMenu(false);
+                      }}
+                    >
+                      <span>{label}</span>
+                      {feedFilter === fk && <span style={{ color: '#ff5121', fontWeight: 700 }}>Active</span>}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
 
           <div className="hr-col-stack">
@@ -1426,43 +1535,45 @@ export const HrDashboardView: React.FC<HrDashboardViewProps> = ({
                       {featuredAcknowledged ? 'Saved' : 'Download'}
                     </button>
                     <span className="hr-featured-pill">Featured</span>
-                    <button
-                      type="button"
-                      style={{ background: 'none', border: 'none', color: 'var(--adm-text-muted)', cursor: 'pointer', padding: '4px' }}
-                      aria-label="Post options"
-                      onClick={() => setOpenPostMenuId(openPostMenuId === 'featured' ? null : 'featured')}
-                    >
-                      <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
-                        <circle cx="12" cy="5" r="1.8" />
-                        <circle cx="12" cy="12" r="1.8" />
-                        <circle cx="12" cy="19" r="1.8" />
-                      </svg>
-                    </button>
+                    <div ref={postMenuPopoverRef} style={{ position: 'relative', display: 'inline-flex', alignItems: 'center' }}>
+                      <button
+                        type="button"
+                        style={{ background: 'none', border: 'none', color: 'var(--adm-text-muted)', cursor: 'pointer', padding: '4px' }}
+                        aria-label="Post options"
+                        onClick={() => setOpenPostMenuId(openPostMenuId === 'featured' ? null : 'featured')}
+                      >
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
+                          <circle cx="12" cy="5" r="1.8" />
+                          <circle cx="12" cy="12" r="1.8" />
+                          <circle cx="12" cy="19" r="1.8" />
+                        </svg>
+                      </button>
 
-                    {openPostMenuId === 'featured' && (
-                      <div className="hr-menu-popover">
-                        <button
-                          type="button"
-                          className="hr-menu-item"
-                          onClick={() => {
-                            setOpenPostMenuId(null);
-                            showToast('Link copied');
-                          }}
-                        >
-                          Copy link
-                        </button>
-                        <button
-                          type="button"
-                          className="hr-menu-item"
-                          onClick={() => {
-                            setOpenPostMenuId(null);
-                            onNavigateTab('workforce');
-                          }}
-                        >
-                          View team directory
-                        </button>
-                      </div>
-                    )}
+                      {openPostMenuId === 'featured' && (
+                        <div className="hr-menu-popover">
+                          <button
+                            type="button"
+                            className="hr-menu-item"
+                            onClick={() => {
+                              setOpenPostMenuId(null);
+                              showToast('Link copied');
+                            }}
+                          >
+                            Copy link
+                          </button>
+                          <button
+                            type="button"
+                            className="hr-menu-item"
+                            onClick={() => {
+                              setOpenPostMenuId(null);
+                              onNavigateTab('workforce');
+                            }}
+                          >
+                            View team directory
+                          </button>
+                        </div>
+                      )}
+                    </div>
                   </div>
                 </div>
 
@@ -1485,11 +1596,11 @@ export const HrDashboardView: React.FC<HrDashboardViewProps> = ({
 
                 {/* Vector Scene Banner from /public/media/vectorImages/ */}
                 <div className="hr-quote-banner-card">
-                  <div className="hr-feed-image-showcase" style={{ maxWidth: '300px', margin: '0 auto 6px' }}>
+                  <div className="hr-feed-image-showcase" style={{ maxWidth: '300px', margin: '0 auto' }}>
                     <img
                       src={getAssetDisplayUrl(activeFeaturedArtwork)}
                       alt="Featured Studio Visual"
-                      style={{ width: '100%', maxHeight: '190px', objectFit: 'contain', display: 'block', padding: '8px' }}
+                      style={{ width: '100%', maxHeight: '190px', objectFit: 'contain', display: 'block', background: 'transparent' }}
                     />
                   </div>
                   <div style={{ textAlign: 'center', padding: '4px 8px' }}>
@@ -1523,7 +1634,7 @@ export const HrDashboardView: React.FC<HrDashboardViewProps> = ({
                     <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"></path>
                   </svg>
                   <span style={{ color: likedPosts['featured'] ? '#ef4444' : undefined, fontWeight: likedPosts['featured'] ? 600 : undefined }}>
-                    {90 + (likedPosts['featured'] ? 1 : 0)} &bull; {(postComments['featured'] || []).length} comments
+                    {Math.max(0, (featuredPostRecord?.likes ?? 90) + (likeDeltas['featured'] || 0))} &bull; {getMergedComments('featured', featuredPostRecord?.comments).length} comments
                   </span>
                 </div>
 
@@ -1534,7 +1645,7 @@ export const HrDashboardView: React.FC<HrDashboardViewProps> = ({
                     <button
                       type="button"
                       className={`hr-cheer-btn ${likedPosts['featured'] ? 'is-liked' : ''} ${cheeredPostId === 'featured' ? 'popped' : ''}`}
-                      onClick={() => togglePostLike('featured', false)}
+                      onClick={() => togglePostLike('featured', true)}
                     >
                       <svg
                         width="15"
@@ -1564,7 +1675,7 @@ export const HrDashboardView: React.FC<HrDashboardViewProps> = ({
 
                 {featuredCommentsOpen && (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', paddingTop: '4px' }}>
-                    {(postComments['featured'] || []).map((c, ci) => (
+                    {getMergedComments('featured', featuredPostRecord?.comments).map((c, ci) => (
                       <div key={ci} style={{ fontSize: '12px', padding: '6px 10px', borderRadius: '6px', background: 'var(--adm-surface-light)', color: 'var(--adm-text-secondary)' }}>
                         <strong style={{ color: 'var(--adm-text)' }}>{c.author}:</strong> {c.text}
                       </div>
@@ -1620,7 +1731,7 @@ export const HrDashboardView: React.FC<HrDashboardViewProps> = ({
                   .join('')
                   .slice(0, 2)
                   .toUpperCase();
-                const localComments = postComments[post.id] || [];
+                const localComments = getMergedComments(post.id, post.comments);
 
                 return (
                   <div key={post.id} className="hr-post-card">

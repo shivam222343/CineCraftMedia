@@ -2,7 +2,8 @@ import React, { useState } from 'react';
 import type { AdminUser } from '../types';
 import type { HrmsStoreSnapshot, HrPayrollRun, HrPayrollEntry } from '../hrTypes';
 import { hrApi } from '../hrApi';
-import { EmptyResultState, OpenMoji } from './AdminVectors';
+import { Zap, Lock, FileText, Printer } from 'lucide-react';
+import { EmptyResultState } from './AdminVectors';
 
 interface PayrollViewProps {
   hrData: HrmsStoreSnapshot;
@@ -128,7 +129,7 @@ export const PayrollView: React.FC<PayrollViewProps> = ({
           {isAdmin && (
             <button className="adm-btn adm-btn-primary" onClick={() => setShowRunModal(true)}>
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
-                <OpenMoji hex="26A1" size={16} />
+                <Zap size={15} strokeWidth={2} />
                 Run Monthly Payroll
               </span>
             </button>
@@ -183,7 +184,7 @@ export const PayrollView: React.FC<PayrollViewProps> = ({
                     }}
                   >
                     <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
-                      <OpenMoji hex="1F512" size={15} />
+                      <Lock size={14} strokeWidth={2} />
                       Lock Batch
                     </span>
                   </button>
@@ -287,7 +288,7 @@ export const PayrollView: React.FC<PayrollViewProps> = ({
                                 onClick={() => setPayslipEntry({ run: activeRun, entry })}
                               >
                                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
-                                  <OpenMoji hex="1F4C4" size={15} />
+                                  <FileText size={14} strokeWidth={2} />
                                   View Payslip
                                 </span>
                               </button>
@@ -605,7 +606,7 @@ export const PayrollView: React.FC<PayrollViewProps> = ({
             <div className="adm-modal-footer">
               <button className="adm-btn adm-btn-secondary" onClick={() => window.print()}>
                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
-                  <OpenMoji hex="1F5A8" size={16} />
+                  <Printer size={15} strokeWidth={2} />
                   Print / Save PDF
                 </span>
               </button>

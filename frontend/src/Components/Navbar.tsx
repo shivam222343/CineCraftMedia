@@ -90,6 +90,45 @@ export const Navbar: React.FC<NavbarProps> = ({ onNavigateSection }) => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [servicesAccordionOpen, setServicesAccordionOpen] = useState(false);
   const leaveTimeoutRef = useRef<number | null>(null);
+  const desktopNavRef = useRef<HTMLDivElement>(null);
+  const mobileToggleBtnRef = useRef<HTMLButtonElement>(null);
+  const mobileDrawerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (activeHover === null && !mobileMenuOpen) return;
+
+    const handleOutsideClick = (event: MouseEvent | TouchEvent) => {
+      const target = event.target as Node | null;
+      if (!target) return;
+      if (activeHover !== null && desktopNavRef.current && !desktopNavRef.current.contains(target)) {
+        setActiveHover(null);
+      }
+      if (
+        mobileMenuOpen &&
+        mobileDrawerRef.current &&
+        !mobileDrawerRef.current.contains(target) &&
+        (!mobileToggleBtnRef.current || !mobileToggleBtnRef.current.contains(target))
+      ) {
+        setMobileMenuOpen(false);
+      }
+    };
+
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setActiveHover(null);
+        setMobileMenuOpen(false);
+      }
+    };
+
+    document.addEventListener('mousedown', handleOutsideClick);
+    document.addEventListener('touchstart', handleOutsideClick, { passive: true });
+    document.addEventListener('keydown', handleEscape);
+    return () => {
+      document.removeEventListener('mousedown', handleOutsideClick);
+      document.removeEventListener('touchstart', handleOutsideClick);
+      document.removeEventListener('keydown', handleEscape);
+    };
+  }, [activeHover, mobileMenuOpen]);
 
   // Maintain separate variant index and render count for each nav item
   const [underlineVariants, setUnderlineVariants] = useState<Record<NavKey, number>>({
@@ -246,6 +285,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onNavigateSection }) => {
 
         {/* Right Desktop Nav Card Container */}
         <div
+          ref={desktopNavRef}
           className={`desktop-nav-card ${isStudiosTheme ? 'ccm-studios-popup-active' : ''}`}
           onMouseEnter={handleContainerMouseEnter}
           onMouseLeave={handleContainerMouseLeave}
@@ -745,6 +785,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onNavigateSection }) => {
 
         {/* Mobile Hamburger Button */}
         <button
+          ref={mobileToggleBtnRef}
           onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
           aria-label="Toggle mobile menu"
           className="mobile-toggle"
@@ -786,6 +827,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onNavigateSection }) => {
       {/* Mobile Drawer Panel */}
       {mobileMenuOpen && (
         <div
+          ref={mobileDrawerRef}
           style={{
             position: 'fixed',
             inset: 0,

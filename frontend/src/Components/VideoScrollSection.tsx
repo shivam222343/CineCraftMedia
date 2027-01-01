@@ -467,7 +467,7 @@ export const VideoScrollSection: React.FC = () => {
                   backgroundColor: 'rgba(39, 32, 29, 0.88)',
                   border: isAudioActive
                     ? '1px solid var(--swatch--brand)'
-                    : '1px solid rgba(252, 242, 189, 0.28)',
+                    : '1px solid rgba(255, 255, 255, 0.28)',
                   borderRadius: '9999px',
                   backdropFilter: 'blur(16px)',
                   boxShadow: '0 8px 30px rgba(0, 0, 0, 0.65)',
@@ -482,7 +482,7 @@ export const VideoScrollSection: React.FC = () => {
                 onMouseLeave={(e) => {
                   e.currentTarget.style.borderColor = isAudioActive
                     ? 'var(--swatch--brand)'
-                    : 'rgba(252, 242, 189, 0.28)';
+                    : 'rgba(255, 255, 255, 0.28)';
                   e.currentTarget.style.transform = 'scale(1)';
                 }}
               >
@@ -492,7 +492,7 @@ export const VideoScrollSection: React.FC = () => {
                   height="18"
                   viewBox="0 0 24 24"
                   fill="none"
-                  stroke={isAudioActive ? 'var(--swatch--brand)' : 'var(--swatch--light)'}
+                  stroke={isAudioActive ? 'var(--swatch--brand)' : '#ffffff'}
                   strokeWidth="2"
                   strokeLinecap="round"
                   strokeLinejoin="round"
@@ -516,7 +516,7 @@ export const VideoScrollSection: React.FC = () => {
                     fontSize: '12.5px',
                     fontWeight: 700,
                     letterSpacing: '0.6px',
-                    color: isAudioActive ? 'var(--swatch--brand)' : 'var(--swatch--light)',
+                    color: isAudioActive ? 'var(--swatch--brand)' : '#ffffff',
                     textTransform: 'uppercase',
                   }}
                 >
@@ -531,7 +531,7 @@ export const VideoScrollSection: React.FC = () => {
                     width: '32px',
                     height: '18px',
                     borderRadius: '10px',
-                    backgroundColor: isAudioActive ? 'var(--swatch--brand)' : 'rgba(252, 242, 189, 0.25)',
+                    backgroundColor: isAudioActive ? 'var(--swatch--brand)' : 'rgba(255, 255, 255, 0.28)',
                     padding: '2px',
                     transition: 'background-color 0.25s ease',
                   }}

@@ -10,6 +10,9 @@ export interface PortalUserRecord {
   isOwner?: boolean;
   avatar?: string;
   lastLogin?: string;
+  employeeCode?: string;
+  department?: string;
+  designation?: string;
 }
 
 export interface AdminNotification {

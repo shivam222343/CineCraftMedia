@@ -11,7 +11,19 @@ import {
   apiDeleteAsset,
   getAssetDisplayUrl,
 } from './api';
-import { OpenMoji } from './hr/AdminVectors';
+import {
+  Save,
+  Mail,
+  Phone,
+  MapPin,
+  Folder,
+  FolderOpen,
+  Link2,
+  Camera,
+  Zap,
+  Copy,
+  Trash2,
+} from 'lucide-react';
 
 const normalizeSections = (raw?: Partial<SectionContent>): SectionContent => {
   return {
@@ -719,7 +731,7 @@ export const CmsStudioView: React.FC<CmsStudioViewProps> = ({
                         'Publishing to Cloud...'
                       ) : (
                         <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
-                          <OpenMoji hex="1F4BE" size={16} />
+                          <Save size={15} strokeWidth={2} />
                           Save & Publish Theme
                         </span>
                       )}
@@ -1007,7 +1019,7 @@ export const CmsStudioView: React.FC<CmsStudioViewProps> = ({
                   'Publishing...'
                 ) : (
                   <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
-                    <OpenMoji hex="1F4BE" size={15} />
+                    <Save size={14} strokeWidth={2} />
                     Publish All Copy
                   </span>
                 )}
@@ -1753,17 +1765,17 @@ export const CmsStudioView: React.FC<CmsStudioViewProps> = ({
                     </div>
                     <div style={{ fontSize: '11.5px', opacity: 0.7, display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '6px' }}>
                       <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                        <OpenMoji hex="1F4E7" size={14} />
+                        <Mail size={13} strokeWidth={2} />
                         {localSections.footer?.contactEmail || INITIAL_SECTIONS.footer.contactEmail}
                       </span>
                       <span>•</span>
                       <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                        <OpenMoji hex="1F4DE" size={14} />
+                        <Phone size={13} strokeWidth={2} />
                         {localSections.footer?.contactPhone || INITIAL_SECTIONS.footer.contactPhone}
                       </span>
                     </div>
                     <div style={{ fontSize: '11.5px', opacity: 0.6, display: 'flex', alignItems: 'center', gap: '5px' }}>
-                      <OpenMoji hex="1F4CD" size={14} />
+                      <MapPin size={13} strokeWidth={2} />
                       <span>{localSections.footer?.address || INITIAL_SECTIONS.footer.address}</span>
                     </div>
                     <div style={{ display: 'flex', gap: '10px', marginTop: '4px' }}>
@@ -1822,7 +1834,7 @@ export const CmsStudioView: React.FC<CmsStudioViewProps> = ({
                   onClick={() => setAssetSourceType('upload')}
                 >
                   <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
-                    <OpenMoji hex="1F4C1" size={15} />
+                    <Folder size={14} strokeWidth={2} />
                     Upload File from Device
                   </span>
                 </button>
@@ -1833,7 +1845,7 @@ export const CmsStudioView: React.FC<CmsStudioViewProps> = ({
                   onClick={() => setAssetSourceType('url')}
                 >
                   <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
-                    <OpenMoji hex="1F517" size={15} />
+                    <Link2 size={14} strokeWidth={2} />
                     External CDN URL
                   </span>
                 </button>
@@ -1945,7 +1957,7 @@ export const CmsStudioView: React.FC<CmsStudioViewProps> = ({
                     ) : (
                       <div>
                         <div style={{ marginBottom: '8px', display: 'flex', justifyContent: 'center' }}>
-                          <OpenMoji hex="1F4F8" size={32} />
+                          <Camera size={28} strokeWidth={1.7} />
                         </div>
                         <div style={{ fontWeight: 600, color: 'var(--adm-text)', fontSize: '13.5px' }}>
                           Drag & drop cinema media or click to browse
@@ -2000,7 +2012,7 @@ export const CmsStudioView: React.FC<CmsStudioViewProps> = ({
                     onClick={handleSeedAssets}
                   >
                     <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
-                      <OpenMoji hex="26A1" size={15} />
+                      <Zap size={14} strokeWidth={2} />
                       Seed Recommended Production Assets
                     </span>
                   </button>
@@ -2065,7 +2077,7 @@ export const CmsStudioView: React.FC<CmsStudioViewProps> = ({
               {filteredAssets.length === 0 ? (
                 <div style={{ textAlign: 'center', padding: '40px 20px', color: '#8f9099' }}>
                   <div style={{ marginBottom: '8px', display: 'flex', justifyContent: 'center' }}>
-                    <OpenMoji hex="1F4C2" size={34} />
+                    <FolderOpen size={30} strokeWidth={1.6} />
                   </div>
                   <div style={{ fontWeight: 600, color: 'var(--adm-text)' }}>No assets found</div>
                   <div style={{ fontSize: '12.5px', marginTop: '4px' }}>
@@ -2204,7 +2216,7 @@ export const CmsStudioView: React.FC<CmsStudioViewProps> = ({
                                 '✓ Copied URL'
                               ) : (
                                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
-                                  <OpenMoji hex="1F4CB" size={14} />
+                                  <Copy size={13} strokeWidth={2} />
                                   Copy URL
                                 </span>
                               )}
@@ -2216,7 +2228,7 @@ export const CmsStudioView: React.FC<CmsStudioViewProps> = ({
                               onClick={() => handleDeleteAsset(assetId)}
                               title="Delete from Media Library"
                             >
-                              <OpenMoji hex="1F5D1" size={15} />
+                              <Trash2 size={14} strokeWidth={2} />
                             </button>
                           </div>
                         </div>

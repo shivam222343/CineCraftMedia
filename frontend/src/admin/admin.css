@@ -601,6 +601,13 @@
   background: var(--adm-surface-light);
   border: 1px solid var(--adm-border);
   width: 100%;
+  transition: border-color 0.18s ease, background 0.18s ease;
+}
+
+.adm-user-mini:hover,
+.adm-user-mini.active {
+  border-color: rgba(255, 81, 33, 0.45);
+  background: rgba(255, 81, 33, 0.08);
 }
 
 .adm-sidebar:not(.pinned-expanded) .adm-user-mini {
@@ -1117,16 +1124,16 @@
 .hr-feed-image-showcase {
   border-radius: 10px;
   overflow: hidden;
-  border: 1px solid var(--adm-border);
-  background: #ffffff;
+  border: none;
+  background: transparent;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 10px;
+  padding: 0;
 }
 
 [data-theme="dark"] .hr-feed-image-showcase {
-  background: rgba(255, 255, 255, 0.94);
+  background: transparent;
 }
 
 .hr-feed-picker-grid {
@@ -1741,6 +1748,19 @@
 
 .adm-btn-outline-danger:hover:not(:disabled) {
   background: rgba(225, 29, 72, 0.1);
+}
+
+.adm-btn-danger {
+  background: #e11d48;
+  color: #ffffff;
+  border-color: #e11d48;
+  box-shadow: 0 3px 10px rgba(225, 29, 72, 0.25);
+}
+
+.adm-btn-danger:hover:not(:disabled) {
+  background: #be123c;
+  border-color: #be123c;
+  transform: translateY(-1px);
 }
 
 /* KPI Cards Grid */

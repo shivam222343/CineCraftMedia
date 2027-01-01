@@ -2,7 +2,8 @@ import React, { useState } from 'react';
 import type { AdminUser } from '../types';
 import type { HrmsStoreSnapshot, HrAppraisal, CandidateStage } from '../hrTypes';
 import { hrApi } from '../hrApi';
-import { EmptyResultState, OpenMoji } from './AdminVectors';
+import { Star } from 'lucide-react';
+import { EmptyResultState } from './AdminVectors';
 
 interface PerformanceHiringViewProps {
   hrData: HrmsStoreSnapshot;
@@ -306,7 +307,7 @@ export const PerformanceHiringView: React.FC<PerformanceHiringViewProps> = ({
                       <div style={{ fontSize: '11px', color: 'var(--adm-text-muted)', marginTop: '6px', display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '4px' }}>
                         <span>{cand.experienceYears}y exp • {cand.currentCompany || 'Portfolio Candidate'} •</span>
                         <span style={{ display: 'inline-flex', alignItems: 'center', gap: '3px' }}>
-                          <OpenMoji hex="2B50" size={13} />
+                          <Star size={12} strokeWidth={2} fill="#f59e0b" color="#f59e0b" />
                           {cand.rating}/5
                         </span>
                       </div>

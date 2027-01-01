@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import type { InvoiceItem, InvoiceLineItem, InvoiceStatus, LeadItem } from './types';
 import { apiCreateInvoice, apiUpdateInvoiceStatus, API_BASE } from './api';
-import { EmptyResultState, OpenMoji } from './hr/AdminVectors';
+import { Printer } from 'lucide-react';
+import { EmptyResultState } from './hr/AdminVectors';
 
 interface InvoicingViewProps {
   invoices: InvoiceItem[];
@@ -675,7 +676,7 @@ export const InvoicingView: React.FC<InvoicingViewProps> = ({
                 }}
               >
                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
-                  <OpenMoji hex="1F5A8" size={16} />
+                  <Printer size={15} strokeWidth={2} />
                   Print / Save as PDF
                 </span>
               </button>

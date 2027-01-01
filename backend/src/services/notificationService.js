@@ -4,6 +4,8 @@ import { fileURLToPath } from 'url';
 import jwt from 'jsonwebtoken';
 import { User } from '../models/User.js';
 import { AccessRequest } from '../models/AccessRequest.js';
+import { HrEmployee } from '../models/HrmsModels.js';
+import { INITIAL_HR_DATA } from './hrmsSeed.js';
 import { getIsMongoConnected } from '../config/db.js';
 import { getRedisClient, getIsRedisConnected } from '../config/redis.js';
 import { notifyNewAccessRequest, notifyRequestStatusChanged } from './socketService.js';
@@ -16,6 +18,7 @@ const STORE_FILE = path.join(STORE_DIR, 'admin-access-store.json');
 const REDIS_KEYS = {
   APPROVED: 'ccm:auth:approved_admins:v1',
   REJECTED: 'ccm:auth:rejected_admins:v1',
+  DELETED: 'ccm:auth:deleted_users:v1',
   REQUESTS: 'ccm:auth:access_requests:v1',
   ROLES: 'ccm:auth:user_roles:v1',
   PROFILES: 'ccm:auth:user_profiles:v1',
@@ -38,6 +41,7 @@ const DEFAULT_ADMIN_PASSWORD = process.env.ADMIN_DEFAULT_PASSWORD || 'Admin@1234
 
 const approvedEmailsSet = new Set([...CORE_OWNER_EMAILS, ...envAllowed]);
 const rejectedEmailsSet = new Set();
+const deletedEmailsSet = new Set();
 const userRolesMap = new Map();
 const userProfilesMap = new Map();
 const userPasswordStore = new Map();
@@ -52,6 +56,11 @@ for (const envEmail of envAllowed) {
 export const normalizePortalRole = (role) => {
   if (role === 'admin' || role === 'superadmin') return 'admin';
   return 'member';
+};
+
+export const isEmailDeleted = (email) => {
+  const clean = String(email || '').toLowerCase().trim();
+  return Boolean(clean && deletedEmailsSet.has(clean));
 };
 
 export const setUserPasswordForEmail = (email, password, dontShowAgain = false) => {
@@ -219,6 +228,18 @@ const loadDiskStore = () => {
       }
     }
 
+    if (Array.isArray(parsed?.deletedEmails)) {
+      for (const email of parsed.deletedEmails) {
+        const clean = String(email || '').toLowerCase().trim();
+        if (clean && !CORE_OWNER_EMAILS.includes(clean)) {
+          deletedEmailsSet.add(clean);
+          approvedEmailsSet.delete(clean);
+          userRolesMap.delete(clean);
+          userProfilesMap.delete(clean);
+        }
+      }
+    }
+
     if (Array.isArray(parsed?.requests)) {
       const normalized = parsed.requests.filter((n) => n && n.type === 'access_request' && n.email);
       for (const reqItem of normalized) {
@@ -251,6 +272,7 @@ const persistToRedis = async () => {
     await Promise.all([
       client.set(REDIS_KEYS.APPROVED, JSON.stringify(Array.from(approvedEmailsSet))),
       client.set(REDIS_KEYS.REJECTED, JSON.stringify(Array.from(rejectedEmailsSet))),
+      client.set(REDIS_KEYS.DELETED, JSON.stringify(Array.from(deletedEmailsSet))),
       client.set(REDIS_KEYS.REQUESTS, JSON.stringify(accessRequestsOnly)),
       client.set(REDIS_KEYS.ROLES, JSON.stringify(rolesObj)),
       client.set(REDIS_KEYS.PROFILES, JSON.stringify(profilesArr)),
@@ -265,13 +287,27 @@ const loadFromRedis = async () => {
   const client = getRedisClient();
   if (!client) return;
   try {
-    const [rawApproved, rawRejected, rawReqs, rawRoles, rawProfiles] = await Promise.all([
+    const [rawApproved, rawRejected, rawDeleted, rawReqs, rawRoles, rawProfiles] = await Promise.all([
       client.get(REDIS_KEYS.APPROVED),
       client.get(REDIS_KEYS.REJECTED),
+      client.get(REDIS_KEYS.DELETED),
       client.get(REDIS_KEYS.REQUESTS),
       client.get(REDIS_KEYS.ROLES),
       client.get(REDIS_KEYS.PROFILES),
     ]);
+
+    if (rawDeleted) {
+      const arrDel = JSON.parse(rawDeleted);
+      if (Array.isArray(arrDel)) {
+        for (const em of arrDel) {
+          const clean = String(em || '').toLowerCase().trim();
+          if (clean && !CORE_OWNER_EMAILS.includes(clean)) {
+            deletedEmailsSet.add(clean);
+            approvedEmailsSet.delete(clean);
+          }
+        }
+      }
+    }
 
     if (rawApproved) {
       const arr = JSON.parse(rawApproved);
@@ -355,6 +391,7 @@ const saveDiskStore = () => {
     const payload = {
       approvedEmails: Array.from(approvedEmailsSet),
       rejectedEmails: Array.from(rejectedEmailsSet),
+      deletedEmails: Array.from(deletedEmailsSet),
       userRoles: Object.fromEntries(userRolesMap.entries()),
       userProfiles: Array.from(userProfilesMap.values()).map((p) => ({
         ...p,
@@ -406,10 +443,16 @@ export const syncApprovedAdminsFromDb = async () => {
   await loadFromRedis();
   if (!getIsMongoConnected()) return;
   try {
-    const [dbUsers, dbRequests] = await Promise.all([
+    const [dbUsers, dbRequests, dbEmployees] = await Promise.all([
       User.find({ isActive: { $ne: false } }).select('email name role avatar passwordSet lastLogin').lean(),
       AccessRequest.find().sort({ createdAt: -1 }).lean(),
+      HrEmployee.find().select('email fullName designation phone status avatarUrl').lean().catch(() => []),
     ]);
+
+    const deactivatedUsers = await User.find({ isActive: false }).select('email').lean().catch(() => []);
+    const deactivatedSet = new Set(
+      deactivatedUsers.map((u) => String(u?.email || '').toLowerCase().trim()).filter(Boolean)
+    );
 
     for (const usr of dbUsers) {
       if (usr?.email) {
@@ -417,16 +460,41 @@ export const syncApprovedAdminsFromDb = async () => {
         approvedEmailsSet.add(clean);
         rejectedEmailsSet.delete(clean);
         userRolesMap.set(clean, normalizePortalRole(usr.role));
+        const existing = userProfilesMap.get(clean) || {};
         userProfilesMap.set(clean, {
+          ...existing,
           email: clean,
-          name: usr.name || clean.split('@')[0].toUpperCase(),
+          name: usr.name || existing.name || clean.split('@')[0].toUpperCase(),
           role: normalizePortalRole(usr.role),
           isActive: true,
-          avatar: usr.avatar || '',
-          passwordSet: Boolean(usr.passwordSet),
+          avatar: usr.avatar || existing.avatar || '',
+          passwordSet: Boolean(usr.passwordSet || existing.passwordSet),
           lastLogin: usr.lastLogin,
         });
       }
+    }
+
+    const employeeList =
+      Array.isArray(dbEmployees) && dbEmployees.length > 0 ? dbEmployees : INITIAL_HR_DATA.employees || [];
+    for (const emp of employeeList) {
+      const clean = String(emp?.email || '').toLowerCase().trim();
+      if (!clean || emp.status === 'Separated') continue;
+      if (rejectedEmailsSet.has(clean) || deletedEmailsSet.has(clean) || deactivatedSet.has(clean)) continue;
+      approvedEmailsSet.add(clean);
+      if (!userRolesMap.has(clean)) {
+        userRolesMap.set(clean, CORE_OWNER_EMAILS.includes(clean) || envAllowed.includes(clean) ? 'admin' : 'member');
+      }
+      const existing = userProfilesMap.get(clean) || {};
+      userProfilesMap.set(clean, {
+        ...existing,
+        email: clean,
+        name: existing.name || emp.fullName || clean.split('@')[0].toUpperCase(),
+        avatar: existing.avatar || emp.avatarUrl || '',
+        phone: existing.phone || emp.phone || '',
+        designation: existing.designation || emp.designation || '',
+        role: userRolesMap.get(clean),
+        isActive: existing.isActive !== false,
+      });
     }
 
     const memoryRequests = notificationsStore.filter((n) => n.type === 'access_request');
@@ -518,12 +586,14 @@ export const isEmailApprovedAsync = async (email, permanentGrantTokens = []) => 
   if (!email) return false;
   const cleanEmail = email.toLowerCase().trim();
 
+  if (deletedEmailsSet.has(cleanEmail)) return false;
   if (approvedEmailsSet.has(cleanEmail)) return true;
 
   await loadFromRedis();
+  if (deletedEmailsSet.has(cleanEmail)) return false;
   if (approvedEmailsSet.has(cleanEmail)) return true;
 
-  let explicitlyRevoked = rejectedEmailsSet.has(cleanEmail);
+  let explicitlyRevoked = rejectedEmailsSet.has(cleanEmail) || deletedEmailsSet.has(cleanEmail);
 
   if (getIsMongoConnected()) {
     try {
@@ -608,6 +678,55 @@ export const isEmailApprovedAsync = async (email, permanentGrantTokens = []) => 
     }
     saveDiskStore();
     return true;
+  }
+
+  // Auto-grant direct portal access (Member/Employee) if email is an active registered Employee
+  if (!explicitlyRevoked) {
+    let matchedEmp = null;
+    if (getIsMongoConnected()) {
+      try {
+        matchedEmp = await HrEmployee.findOne({ email: cleanEmail }).lean();
+      } catch {}
+    }
+    if (!matchedEmp && Array.isArray(INITIAL_HR_DATA?.employees)) {
+      matchedEmp = INITIAL_HR_DATA.employees.find(
+        (e) => String(e?.email || '').toLowerCase().trim() === cleanEmail
+      );
+    }
+
+    if (matchedEmp && matchedEmp.status !== 'Separated') {
+      const assignedRole = userRolesMap.get(cleanEmail) || (CORE_OWNER_EMAILS.includes(cleanEmail) ? 'admin' : 'member');
+      approvedEmailsSet.add(cleanEmail);
+      userRolesMap.set(cleanEmail, normalizePortalRole(assignedRole));
+      rejectedEmailsSet.delete(cleanEmail);
+      const existing = userProfilesMap.get(cleanEmail) || {};
+      userProfilesMap.set(cleanEmail, {
+        ...existing,
+        email: cleanEmail,
+        name: existing.name || matchedEmp.fullName || cleanEmail.split('@')[0].toUpperCase(),
+        avatar: existing.avatar || matchedEmp.avatarUrl || '',
+        phone: existing.phone || matchedEmp.phone || '',
+        designation: existing.designation || matchedEmp.designation || '',
+        role: normalizePortalRole(assignedRole),
+        isActive: true,
+      });
+      if (getIsMongoConnected()) {
+        User.findOneAndUpdate(
+          { email: cleanEmail },
+          {
+            $set: {
+              email: cleanEmail,
+              name: existing.name || matchedEmp.fullName || cleanEmail.split('@')[0].toUpperCase(),
+              role: normalizePortalRole(assignedRole),
+              isActive: true,
+            },
+          },
+          { upsert: true }
+        ).catch(() => {});
+      }
+      saveDiskStore();
+      return true;
+    }
   }
 
   return approvedEmailsSet.has(cleanEmail);
@@ -737,6 +856,7 @@ export const approveAdminRequest = async (idOrEmail, approverEmail = '', targetR
   // Permanently approve in memory + Redis + disk fallback
   approvedEmailsSet.add(targetEmail);
   rejectedEmailsSet.delete(targetEmail);
+  deletedEmailsSet.delete(targetEmail);
   userRolesMap.set(targetEmail, assignedRole);
   userProfilesMap.set(targetEmail, {
     ...(userProfilesMap.get(targetEmail) || {}),
@@ -860,19 +980,80 @@ export const listPortalUsersAsync = async () => {
   await syncApprovedAdminsFromDb();
   const usersByEmail = new Map();
 
+  let hrEmployees = [];
+  if (getIsMongoConnected()) {
+    try {
+      hrEmployees = await HrEmployee.find().lean();
+    } catch {}
+  }
+  if (!hrEmployees || hrEmployees.length === 0) {
+    hrEmployees = INITIAL_HR_DATA.employees || [];
+  }
+  const empByEmail = new Map();
+  for (const emp of hrEmployees) {
+    const clean = String(emp?.email || '').toLowerCase().trim();
+    if (clean) empByEmail.set(clean, emp);
+  }
+
   for (const em of approvedEmailsSet) {
-    if (!em || rejectedEmailsSet.has(em)) continue;
+    if (!em || deletedEmailsSet.has(em)) continue;
     const prof = userProfilesMap.get(em) || {};
+    const emp = empByEmail.get(em);
+    const isDeactivated = rejectedEmailsSet.has(em) || prof.isActive === false || emp?.status === 'Separated';
     usersByEmail.set(em, {
       id: `user-${em}`,
       email: em,
-      name: prof.name || em.split('@')[0].toUpperCase(),
+      name: prof.name || emp?.fullName || em.split('@')[0].toUpperCase(),
       role: normalizePortalRole(userRolesMap.get(em) || prof.role || (CORE_OWNER_EMAILS.includes(em) ? 'admin' : 'member')),
-      isActive: prof.isActive !== false,
+      isActive: !isDeactivated,
       passwordSet: Boolean(prof.passwordSet || userPasswordStore.has(em)),
       isOwner: CORE_OWNER_EMAILS.includes(em),
-      avatar: prof.avatar || '',
+      avatar: prof.avatar || emp?.avatarUrl || '',
       lastLogin: prof.lastLogin || '',
+      employeeCode: emp?.employeeCode || '',
+      department: emp?.department || '',
+      designation: prof.designation || emp?.designation || '',
+    });
+  }
+
+  // Also include suspended/managed profiles from userProfilesMap so they stay toggleable
+  for (const [em, prof] of userProfilesMap.entries()) {
+    if (!em || deletedEmailsSet.has(em) || usersByEmail.has(em)) continue;
+    const emp = empByEmail.get(em);
+    usersByEmail.set(em, {
+      id: `user-${em}`,
+      email: em,
+      name: prof.name || emp?.fullName || em.split('@')[0].toUpperCase(),
+      role: normalizePortalRole(userRolesMap.get(em) || prof.role || 'member'),
+      isActive: prof.isActive !== false && !rejectedEmailsSet.has(em),
+      passwordSet: Boolean(prof.passwordSet || userPasswordStore.has(em)),
+      isOwner: CORE_OWNER_EMAILS.includes(em),
+      avatar: prof.avatar || emp?.avatarUrl || '',
+      lastLogin: prof.lastLogin || '',
+      employeeCode: emp?.employeeCode || '',
+      department: emp?.department || '',
+      designation: prof.designation || emp?.designation || '',
+    });
+  }
+
+  // Ensure every registered HrEmployee also appears cleanly in Portal Users & Roles
+  for (const [clean, emp] of empByEmail.entries()) {
+    if (deletedEmailsSet.has(clean) || usersByEmail.has(clean)) continue;
+    const prof = userProfilesMap.get(clean) || {};
+    const isDeactivated = rejectedEmailsSet.has(clean) || prof.isActive === false || emp.status === 'Separated';
+    usersByEmail.set(clean, {
+      id: `user-${clean}`,
+      email: clean,
+      name: prof.name || emp.fullName || clean.split('@')[0].toUpperCase(),
+      role: normalizePortalRole(userRolesMap.get(clean) || prof.role || 'member'),
+      isActive: !isDeactivated,
+      passwordSet: Boolean(prof.passwordSet || userPasswordStore.has(clean)),
+      isOwner: CORE_OWNER_EMAILS.includes(clean),
+      avatar: prof.avatar || emp.avatarUrl || '',
+      lastLogin: prof.lastLogin || '',
+      employeeCode: emp.employeeCode || '',
+      department: emp.department || '',
+      designation: prof.designation || emp.designation || '',
     });
   }
 
@@ -882,16 +1063,20 @@ export const listPortalUsersAsync = async () => {
       for (const u of dbUsers) {
         if (!u?.email) continue;
         const clean = u.email.toLowerCase().trim();
+        const emp = empByEmail.get(clean);
         usersByEmail.set(clean, {
           id: u._id?.toString() || `user-${clean}`,
           email: clean,
-          name: u.name || clean.split('@')[0].toUpperCase(),
-          role: normalizePortalRole(u.role),
-          isActive: u.isActive !== false,
-          passwordSet: Boolean(u.passwordSet),
+          name: u.name || emp?.fullName || clean.split('@')[0].toUpperCase(),
+          role: normalizePortalRole(userRolesMap.get(clean) || u.role),
+          isActive: u.isActive !== false && !rejectedEmailsSet.has(clean),
+          passwordSet: Boolean(u.passwordSet || userPasswordStore.has(clean)),
           isOwner: CORE_OWNER_EMAILS.includes(clean),
-          avatar: u.avatar || '',
+          avatar: u.avatar || emp?.avatarUrl || '',
           lastLogin: u.lastLogin ? new Date(u.lastLogin).toISOString() : '',
+          employeeCode: emp?.employeeCode || '',
+          department: emp?.department || '',
+          designation: u.designation || emp?.designation || '',
         });
       }
     } catch {}
@@ -899,7 +1084,8 @@ export const listPortalUsersAsync = async () => {
 
   return Array.from(usersByEmail.values()).sort((a, b) => {
     if (a.role !== b.role) return a.role === 'admin' ? -1 : 1;
-    return a.email.localeCompare(b.email);
+    if (a.isOwner !== b.isOwner) return a.isOwner ? -1 : 1;
+    return a.name.localeCompare(b.name);
   });
 };
 
@@ -928,6 +1114,7 @@ export const createOrUpdatePortalUserAsync = async ({
   if (isActive !== false) {
     approvedEmailsSet.add(cleanEmail);
     rejectedEmailsSet.delete(cleanEmail);
+    deletedEmailsSet.delete(cleanEmail);
   } else {
     approvedEmailsSet.delete(cleanEmail);
     rejectedEmailsSet.add(cleanEmail);
@@ -1000,8 +1187,8 @@ export const updatePortalUserRoleAsync = async ({ email, role, isActive, actorEm
   const nextRole = role ? normalizePortalRole(role) : (target?.role || 'member');
   const nextActive = typeof isActive === 'boolean' ? isActive : (target ? target.isActive : true);
 
-  if (CORE_OWNER_EMAILS.includes(cleanEmail) && (nextRole !== 'admin' || !nextActive)) {
-    throw new Error('Core studio owner accounts must remain active administrators.');
+  if (actorEmail && cleanEmail === actorEmail.toLowerCase().trim() && !nextActive) {
+    throw new Error('You cannot deactivate your own active session account.');
   }
 
   const activeAdminsAfter = allUsers.filter((u) =>
@@ -1010,9 +1197,6 @@ export const updatePortalUserRoleAsync = async ({ email, role, isActive, actorEm
   if (activeAdminsAfter.length === 0) {
     throw new Error('Cannot remove the last active Administrator from the portal.');
   }
-  if (actorEmail && cleanEmail === actorEmail.toLowerCase().trim() && !nextActive) {
-    throw new Error('You cannot deactivate your own active session account.');
-  }
 
   return createOrUpdatePortalUserAsync({
     email: cleanEmail,
@@ -1020,6 +1204,62 @@ export const updatePortalUserRoleAsync = async ({ email, role, isActive, actorEm
     role: nextRole,
     isActive: nextActive,
   });
+};
+
+export const deletePortalUserAsync = async ({ email, actorEmail }) => {
+  const cleanEmail = String(email || '').toLowerCase().trim();
+  if (!cleanEmail) throw new Error('Target email is required.');
+
+  if (CORE_OWNER_EMAILS.includes(cleanEmail)) {
+    throw new Error('Core studio owner accounts cannot be deleted.');
+  }
+  if (actorEmail && cleanEmail === actorEmail.toLowerCase().trim()) {
+    throw new Error('You cannot delete your own active session account.');
+  }
+
+  const allUsers = await listPortalUsersAsync();
+  const activeAdminsAfter = allUsers.filter(
+    (u) => u.email !== cleanEmail && u.role === 'admin' && u.isActive
+  );
+  if (activeAdminsAfter.length === 0) {
+    throw new Error('Cannot delete the last active Administrator from the portal.');
+  }
+
+  approvedEmailsSet.delete(cleanEmail);
+  rejectedEmailsSet.delete(cleanEmail);
+  deletedEmailsSet.add(cleanEmail);
+  userRolesMap.delete(cleanEmail);
+  userProfilesMap.delete(cleanEmail);
+  userPasswordStore.delete(cleanEmail);
+  notificationsStore = notificationsStore.filter(
+    (n) => String(n?.email || '').toLowerCase().trim() !== cleanEmail
+  );
+
+  if (getIsMongoConnected()) {
+    try {
+      await Promise.all([
+        User.deleteMany({ email: cleanEmail }),
+        AccessRequest.deleteMany({ email: cleanEmail }),
+        HrEmployee.deleteMany({ email: cleanEmail }),
+      ]);
+    } catch (err) {
+      console.warn('[PortalUser DB delete error]:', err.message);
+    }
+  }
+
+  saveDiskStore();
+
+  notifyRequestStatusChanged({
+    email: cleanEmail,
+    status: 'rejected',
+    message: 'Your portal account has been deleted by an administrator.',
+  });
+
+  return {
+    success: true,
+    email: cleanEmail,
+    message: `Account ${cleanEmail} permanently deleted.`,
+  };
 };
 
 export const rejectAdminRequest = async (idOrEmail) => {

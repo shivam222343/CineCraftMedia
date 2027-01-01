@@ -2,7 +2,8 @@ import React, { useState } from 'react';
 import type { AdminUser } from '../types';
 import type { HrmsStoreSnapshot, HrMeeting } from '../hrTypes';
 import { hrApi } from '../hrApi';
-import { EmptyResultState, OpenMoji } from './AdminVectors';
+import { Calendar } from 'lucide-react';
+import { EmptyResultState } from './AdminVectors';
 
 interface MeetingsViewProps {
   hrData: HrmsStoreSnapshot;
@@ -108,7 +109,7 @@ export const MeetingsView: React.FC<MeetingsViewProps> = ({ hrData, isAdmin = tr
             <h3 style={{ margin: '0 0 8px', fontSize: '16px' }}>{mtg.title}</h3>
 
             <div style={{ fontSize: '12.5px', color: 'var(--adm-primary)', fontWeight: 700, marginBottom: '10px', display: 'flex', alignItems: 'center', gap: '6px' }}>
-              <OpenMoji hex="1F4C5" size={15} />
+              <Calendar size={14} strokeWidth={2} />
               <span>{mtg.date} • {mtg.startTime} - {mtg.endTime}</span>
             </div>
 

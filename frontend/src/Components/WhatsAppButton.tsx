@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 
 const WHATSAPP_NUMBER = '919370466245'; // +91 93704 66245
 
@@ -78,6 +78,33 @@ const INQUIRY_OPTIONS: InquiryOption[] = [
 export const WhatsAppButton: React.FC = () => {
   const [isOpen, setIsOpen] = useState(false);
   const [isNearFooter, setIsNearFooter] = useState(false);
+  const containerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!isOpen) return;
+
+    const handleOutsideClick = (event: MouseEvent | TouchEvent) => {
+      const target = event.target as Node | null;
+      if (target && containerRef.current && !containerRef.current.contains(target)) {
+        setIsOpen(false);
+      }
+    };
+
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setIsOpen(false);
+      }
+    };
+
+    document.addEventListener('mousedown', handleOutsideClick);
+    document.addEventListener('touchstart', handleOutsideClick, { passive: true });
+    document.addEventListener('keydown', handleEscape);
+    return () => {
+      document.removeEventListener('mousedown', handleOutsideClick);
+      document.removeEventListener('touchstart', handleOutsideClick);
+      document.removeEventListener('keydown', handleEscape);
+    };
+  }, [isOpen]);
 
   // Disappear when user scrolls to footer so Instagram & LinkedIn links are not obstructed
   useEffect(() => {
@@ -113,6 +140,7 @@ export const WhatsAppButton: React.FC = () => {
     <>
       {/* Floating Action Button & Popup Container */}
       <div
+        ref={containerRef}
         style={{
           position: 'fixed',
           bottom: '28px',

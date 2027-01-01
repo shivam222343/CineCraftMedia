@@ -427,6 +427,17 @@ const announcementSchema = new mongoose.Schema(
     featured: { type: Boolean, default: false },
     pinned: { type: Boolean, default: false },
     likes: { type: Number, default: 0 },
+    likedBy: [{ type: String }],
+    comments: [
+      {
+        id: String,
+        author: String,
+        authorEmail: String,
+        authorAvatar: String,
+        text: String,
+        createdAt: String,
+      },
+    ],
     pollOptions: [
       {
         id: String,

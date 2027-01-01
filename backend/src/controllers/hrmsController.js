@@ -1,7 +1,16 @@
 import mongoose from 'mongoose';
 import { getIsMongoConnected } from '../config/db.js';
 import { INITIAL_HR_DATA } from '../services/hrmsSeed.js';
-import { getUserProfileInfo } from '../services/notificationService.js';
+import {
+  getUserProfileInfo,
+  listPortalUsersAsync,
+  createOrUpdatePortalUserAsync,
+  updatePortalUserRoleAsync,
+  deletePortalUserAsync,
+  isEmailDeleted,
+  normalizePortalRole,
+} from '../services/notificationService.js';
+import { notifyFeedPostUpdated } from '../services/socketService.js';
 import {
   HrEmployee,
   HrAttendance,
@@ -60,6 +69,9 @@ const sanitizeEmployeeForMember = (emp, userEmail) => {
     shiftName: emp.shiftName,
     avatarColor: emp.avatarColor,
     avatarUrl: emp.avatarUrl || '',
+    portalRole: emp.portalRole || 'member',
+    portalActive: emp.portalActive !== false,
+    isOwner: Boolean(emp.isOwner),
   };
 };
 
@@ -203,6 +215,185 @@ const buildSalaryFromCtc = (annualCtc) => {
   return { annualCtc: ctc, basicMonthly, hraMonthly, specialAllowance, pfDeduction, professionalTax, tdsMonthly };
 };
 
+const getNextEmployeeCode = (currentEmps = []) => {
+  let maxNum = 0;
+  for (const e of currentEmps) {
+    const match = String(e?.employeeCode || '').match(/CCM-(\d+)/i);
+    if (match) maxNum = Math.max(maxNum, parseInt(match[1], 10));
+  }
+  return `CCM-${String(Math.max(maxNum + 1, currentEmps.length + 1)).padStart(3, '0')}`;
+};
+
+// Ensure any portal user / admin created via Portal Users or Approval exists in Workforce Directory too
+export const ensureEmployeeForPortalUserAsync = async ({
+  email,
+  name,
+  role = 'member',
+  designation,
+  department,
+  avatar,
+}) => {
+  const cleanEmail = String(email || '').toLowerCase().trim();
+  if (!cleanEmail) return null;
+
+  let existing = memoryHr.employees.find(
+    (e) => String(e.email || '').toLowerCase().trim() === cleanEmail
+  );
+  if (!existing && getIsMongoConnected()) {
+    try {
+      await ensureSeeded();
+      existing = await HrEmployee.findOne({ email: cleanEmail }).lean();
+    } catch {}
+  }
+
+  if (existing) {
+    return existing;
+  }
+
+  const normalizedRole = normalizePortalRole(role);
+  const fullName = (name || '').trim() || cleanEmail.split('@')[0].toUpperCase();
+  const parts = fullName.split(/\s+/);
+  const firstName = parts[0] || fullName;
+  const lastName = parts.slice(1).join(' ');
+  const currentEmps = await listCollection(HrEmployee, 'employees');
+
+  const newEmp = {
+    id: `emp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    employeeCode: getNextEmployeeCode(currentEmps),
+    firstName,
+    lastName,
+    fullName,
+    email: cleanEmail,
+    phone: '+91 98000 00000',
+    department: department || (normalizedRole === 'admin' ? 'Leadership & Administration' : 'Direction & Production'),
+    designation: designation || (normalizedRole === 'admin' ? 'Portal Administrator' : 'Studio Member'),
+    reportingManagerId: '',
+    reportingManagerName: 'Board of Directors',
+    workLocation: 'Mumbai Studio HQ',
+    employmentType: 'Full-Time',
+    status: 'Active',
+    dateOfJoining: new Date().toISOString().split('T')[0],
+    dob: '',
+    gender: 'Prefer not to say',
+    shiftId: 'shift-general',
+    shiftName: 'Studio General Shift',
+    avatarColor: normalizedRole === 'admin' ? '#ff5121' : '#055dff',
+    avatarUrl: avatar || '',
+    bankDetails: { bankName: 'HDFC Bank', accountNumber: '', ifsc: '', pan: '', uan: '' },
+    salaryStructure: {
+      annualCtc: 0,
+      basicMonthly: 0,
+      hraMonthly: 0,
+      specialAllowance: 0,
+      pfDeduction: 0,
+      professionalTax: 0,
+      tdsMonthly: 0,
+    },
+    leaveBalances: { casual: 12, sick: 10, earned: 15, compOff: 0 },
+    onboardingChecklist: [
+      { id: 'ob-1', label: 'Portal Login Access Provisioned', completed: true },
+    ],
+    documents: [],
+    separation: { clearanceStatus: 'None' },
+  };
+
+  if (getIsMongoConnected()) {
+    try {
+      await HrEmployee.create(newEmp);
+    } catch {}
+  }
+  if (!memoryHr.employees.some((e) => String(e.email || '').toLowerCase().trim() === cleanEmail)) {
+    memoryHr.employees.push(newEmp);
+  }
+  return newEmp;
+};
+
+// Merge HrEmployees with all Admins & Portal Users so both roles and members appear in directory
+const mergeDirectoryWithPortalUsers = async (employees) => {
+  const portalUsers = await listPortalUsersAsync().catch(() => []);
+  const portalByEmail = new Map();
+  for (const pu of portalUsers) {
+    if (pu?.email) portalByEmail.set(pu.email.toLowerCase().trim(), pu);
+  }
+
+  const seenEmails = new Set();
+  const merged = (employees || [])
+    .filter((emp) => !isEmailDeleted(emp?.email))
+    .map((emp) => {
+      const clean = String(emp?.email || '').toLowerCase().trim();
+      if (clean) seenEmails.add(clean);
+      const prof = getUserProfileInfo(clean);
+      const pu = portalByEmail.get(clean);
+      return {
+        ...emp,
+        avatarUrl: prof?.avatar || emp.avatarUrl || pu?.avatar || '',
+        portalRole: pu?.role || 'member',
+        portalActive: pu ? pu.isActive : emp.status !== 'Separated',
+        isOwner: Boolean(pu?.isOwner),
+        passwordSet: Boolean(pu?.passwordSet),
+      };
+    });
+
+  let adminSeq = 1;
+  for (const pu of portalUsers) {
+    const clean = String(pu?.email || '').toLowerCase().trim();
+    if (!clean || isEmailDeleted(clean) || seenEmails.has(clean)) continue;
+    seenEmails.add(clean);
+    const fullName = pu.name || clean.split('@')[0].toUpperCase();
+    const parts = fullName.split(/\s+/);
+    const code = pu.role === 'admin' ? `ADM-${String(adminSeq++).padStart(3, '0')}` : `CCM-U${adminSeq++}`;
+    merged.push({
+      id: `emp-portal-${clean.replace(/[^a-z0-9]/g, '-')}`,
+      employeeCode: pu.employeeCode || code,
+      firstName: parts[0] || fullName,
+      lastName: parts.slice(1).join(' '),
+      fullName,
+      email: clean,
+      phone: '',
+      department: pu.department || 'Leadership & Administration',
+      designation:
+        pu.designation ||
+        (pu.isOwner
+          ? 'Studio Owner & Administrator'
+          : pu.role === 'admin'
+          ? 'Portal Administrator'
+          : 'Studio Member'),
+      reportingManagerId: '',
+      reportingManagerName: 'Board of Directors',
+      workLocation: 'Mumbai Studio HQ',
+      employmentType: 'Full-Time',
+      status: pu.isActive ? 'Active' : 'Separated',
+      dateOfJoining: '2024-01-01',
+      dob: '',
+      gender: 'Prefer not to say',
+      shiftId: 'shift-general',
+      shiftName: 'Studio General Shift',
+      avatarColor: pu.role === 'admin' ? '#ff5121' : '#055dff',
+      avatarUrl: pu.avatar || '',
+      bankDetails: { bankName: '—', accountNumber: '', ifsc: '', pan: '', uan: '' },
+      salaryStructure: {
+        annualCtc: 0,
+        basicMonthly: 0,
+        hraMonthly: 0,
+        specialAllowance: 0,
+        pfDeduction: 0,
+        professionalTax: 0,
+        tdsMonthly: 0,
+      },
+      leaveBalances: { casual: 12, sick: 10, earned: 15, compOff: 0 },
+      onboardingChecklist: [],
+      documents: [],
+      separation: { clearanceStatus: 'None' },
+      portalRole: pu.role,
+      portalActive: pu.isActive,
+      isOwner: Boolean(pu.isOwner),
+      passwordSet: Boolean(pu.passwordSet),
+    });
+  }
+
+  return merged;
+};
+
 // =========================================================================
 // 1. OVERVIEW SNAPSHOT
 // =========================================================================
@@ -250,13 +441,7 @@ export const getHrOverview = async (req, res) => {
       listCollection(HrBadge, 'badges', { createdAt: -1 }),
     ]);
 
-    const enrichedEmployees = (employees || []).map((emp) => {
-      const prof = getUserProfileInfo(emp.email);
-      return {
-        ...emp,
-        avatarUrl: prof?.avatar || emp.avatarUrl || '',
-      };
-    });
+    const enrichedEmployees = await mergeDirectoryWithPortalUsers(employees);
 
     const enrichedAnnouncements = (announcements || []).map((ann) => {
       const prof = ann.authorEmail ? getUserProfileInfo(ann.authorEmail) : null;
@@ -302,13 +487,7 @@ export const getHrOverview = async (req, res) => {
 // =========================================================================
 export const getEmployees = async (req, res) => {
   const employees = await listCollection(HrEmployee, 'employees', { employeeCode: 1 });
-  const enriched = (employees || []).map((emp) => {
-    const prof = getUserProfileInfo(emp.email);
-    return {
-      ...emp,
-      avatarUrl: prof?.avatar || emp.avatarUrl || '',
-    };
-  });
+  const enriched = await mergeDirectoryWithPortalUsers(employees);
   const data = isPortalAdmin(req.user)
     ? enriched
     : enriched.map((e) => sanitizeEmployeeForMember(e, (req.user?.email || '').toLowerCase().trim()));
@@ -321,10 +500,12 @@ export const createEmployee = async (req, res) => {
     const firstName = (body.firstName || 'New').trim();
     const lastName = (body.lastName || '').trim();
     const fullName = body.fullName || `${firstName} ${lastName}`.trim();
+    const cleanEmail = (body.email || `${firstName.toLowerCase()}.${Date.now()}@cinecraftmedia.com`)
+      .toLowerCase()
+      .trim();
     const empId = `emp-${Date.now()}`;
     const currentEmps = await listCollection(HrEmployee, 'employees');
-    const nextNum = currentEmps.length + 1;
-    const employeeCode = body.employeeCode || `CCM-${String(nextNum).padStart(3, '0')}`;
+    const employeeCode = body.employeeCode || getNextEmployeeCode(currentEmps);
     const salaryStructure = body.salaryStructure?.basicMonthly
       ? body.salaryStructure
       : buildSalaryFromCtc(body.annualCtc || body.salaryStructure?.annualCtc || 1200000);
@@ -335,7 +516,7 @@ export const createEmployee = async (req, res) => {
       firstName,
       lastName,
       fullName,
-      email: (body.email || `${firstName.toLowerCase()}.${Date.now()}@cinecraftmedia.com`).toLowerCase(),
+      email: cleanEmail,
       phone: body.phone || '+91 98000 00000',
       department: body.department || 'Production',
       designation: body.designation || 'Associate Specialist',
@@ -384,9 +565,35 @@ export const createEmployee = async (req, res) => {
         console.warn('[HRMS DB Create Employee]', dbErr.message);
       }
     }
-    memoryHr.employees.push(newEmployee);
+    const idx = memoryHr.employees.findIndex(
+      (e) => String(e.email || '').toLowerCase().trim() === cleanEmail
+    );
+    if (idx !== -1) {
+      memoryHr.employees[idx] = { ...memoryHr.employees[idx], ...newEmployee, id: memoryHr.employees[idx].id };
+    } else {
+      memoryHr.employees.push(newEmployee);
+    }
 
-    return res.status(201).json({ success: true, data: newEmployee });
+    // Grant portal login access immediately for registered employee email (Google OAuth + Email login)
+    const portalRole = body.portalRole === 'admin' ? 'admin' : 'member';
+    const portalUser = await createOrUpdatePortalUserAsync({
+      email: newEmployee.email,
+      name: newEmployee.fullName,
+      role: portalRole,
+      isActive: newEmployee.status !== 'Separated',
+      password: body.portalPassword ? String(body.portalPassword) : undefined,
+    }).catch(() => null);
+
+    return res.status(201).json({
+      success: true,
+      data: {
+        ...newEmployee,
+        portalRole: portalUser?.role || portalRole,
+        portalActive: portalUser ? portalUser.isActive : newEmployee.status !== 'Separated',
+        isOwner: Boolean(portalUser?.isOwner),
+        passwordSet: Boolean(portalUser?.passwordSet),
+      },
+    });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });
   }
@@ -482,22 +689,53 @@ export const updateEmployeeLifecycle = async (req, res) => {
       memoryHr.employees[idx] = { ...memoryHr.employees[idx], ...patch };
     }
 
+    if (action === 'complete_separation' && emp?.email) {
+      await updatePortalUserRoleAsync({ email: emp.email, isActive: false }).catch(() => {});
+    }
+
     return res.json({ success: true, data: { ...emp, ...patch } });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });
   }
 };
 
+export const removeEmployeeByEmailLocal = (email) => {
+  const cleanEmail = String(email || '').toLowerCase().trim();
+  if (!cleanEmail) return;
+  memoryHr.employees = memoryHr.employees.filter(
+    (e) => String(e?.email || '').toLowerCase().trim() !== cleanEmail
+  );
+};
+
 export const deleteEmployee = async (req, res) => {
   try {
     const { id } = req.params;
+    let emp = memoryHr.employees.find((e) => e.id === id || e._id === id);
+    if (!emp && getIsMongoConnected()) {
+      emp = await HrEmployee.findOne(idFilter(id)).lean().catch(() => null);
+    }
+
+    let targetEmail = emp?.email || '';
+    if (!targetEmail && String(id).startsWith('emp-portal-')) {
+      const portalUsers = await listPortalUsersAsync().catch(() => []);
+      const matchPu = portalUsers.find(
+        (pu) => `emp-portal-${String(pu.email || '').toLowerCase().replace(/[^a-z0-9]/g, '-')}` === id
+      );
+      if (matchPu) targetEmail = matchPu.email;
+    }
+
+    if (targetEmail) {
+      await deletePortalUserAsync({ email: targetEmail, actorEmail: req.user?.email });
+      removeEmployeeByEmailLocal(targetEmail);
+    }
+
     if (getIsMongoConnected()) {
       await HrEmployee.findOneAndDelete(idFilter(id)).catch(() => {});
     }
     memoryHr.employees = memoryHr.employees.filter((e) => e.id !== id && e._id !== id);
-    return res.json({ success: true, deletedId: id });
+    return res.json({ success: true, deletedId: id, email: targetEmail || undefined });
   } catch (error) {
-    return res.status(500).json({ success: false, message: error.message });
+    return res.status(400).json({ success: false, message: error.message });
   }
 };
 
@@ -1155,35 +1393,147 @@ export const createAnnouncement = async (req, res) => {
     badgeImageUrl: body.badgeImageUrl || '',
     pinned: Boolean(body.pinned),
     likes: 1,
+    likedBy: authorEmail ? [authorEmail] : [],
+    comments: [],
     pollOptions: body.pollOptions || [],
     imageUrl: body.imageUrl || '',
     featured: Boolean(body.featured),
+    createdAt: new Date().toISOString(),
   };
   if (getIsMongoConnected()) {
     await HrAnnouncement.create(newAnn).catch(() => {});
   }
   memoryHr.announcements.unshift(newAnn);
+  notifyFeedPostUpdated(newAnn, authorEmail, 'feed_post_created');
   res.status(201).json({ success: true, data: newAnn });
+};
+
+const getOrCreateFeaturedPostRecord = async () => {
+  let item = memoryHr.announcements.find((a) => a.id === 'featured');
+  if (!item && getIsMongoConnected()) {
+    item = await HrAnnouncement.findOne({ id: 'featured' }).lean().catch(() => null);
+    if (item) {
+      memoryHr.announcements.push(item);
+    }
+  }
+  if (!item) {
+    item = {
+      id: 'featured',
+      type: 'announcement',
+      title: 'CineCraft Studio Ethos',
+      content: 'Great production happens when craft, trust, and people move in the same frame.',
+      authorName: 'Aarav Mehta',
+      authorRole: 'Executive Creative Producer',
+      targetEmployeeName: '',
+      badge: 'Featured',
+      pinned: false,
+      likes: 90,
+      likedBy: [],
+      comments: [],
+      pollOptions: [],
+      featured: true,
+    };
+    memoryHr.announcements.push(item);
+  }
+  return item;
 };
 
 export const interactAnnouncement = async (req, res) => {
   const { id } = req.params;
-  const { action, optionId } = req.body || {};
-  const item = memoryHr.announcements.find((a) => a.id === id || a._id === id);
+  const { action, optionId, text } = req.body || {};
+  const actorEmail = (req.user?.email || '').toLowerCase().trim();
+  const actorProf = actorEmail ? getUserProfileInfo(actorEmail) : null;
+  const actorName = actorProf?.name || req.user?.name || 'Team Member';
+  const actorAvatar = actorProf?.avatar || req.user?.avatar || '';
+
+  let item = memoryHr.announcements.find((a) => a.id === id || a._id === id);
+  if (!item && getIsMongoConnected()) {
+    item = await HrAnnouncement.findOne(idFilter(id)).lean().catch(() => null);
+    if (item) {
+      memoryHr.announcements.push(item);
+    }
+  }
+  if (!item && id === 'featured') {
+    item = await getOrCreateFeaturedPostRecord();
+  }
   if (!item) return res.status(404).json({ success: false, message: 'Post not found' });
 
+  if (!Array.isArray(item.likedBy)) item.likedBy = [];
+  if (!Array.isArray(item.comments)) item.comments = [];
+
   if (action === 'like') {
-    item.likes = (item.likes || 0) + 1;
+    if (actorEmail) {
+      if (!item.likedBy.includes(actorEmail)) {
+        item.likedBy = [...item.likedBy, actorEmail];
+        item.likes = (item.likes || 0) + 1;
+      }
+    } else {
+      item.likes = (item.likes || 0) + 1;
+    }
+  } else if (action === 'unlike') {
+    if (actorEmail) {
+      if (item.likedBy.includes(actorEmail)) {
+        item.likedBy = item.likedBy.filter((e) => e !== actorEmail);
+        item.likes = Math.max(0, (item.likes || 0) - 1);
+      }
+    } else {
+      item.likes = Math.max(0, (item.likes || 0) - 1);
+    }
+  } else if (action === 'comment') {
+    const cleanText = String(text || '').trim();
+    if (!cleanText) {
+      return res.status(400).json({ success: false, message: 'Comment text is required.' });
+    }
+    const newComment = {
+      id: `cmt-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      author: actorName,
+      authorEmail: actorEmail,
+      authorAvatar: actorAvatar,
+      text: cleanText,
+      createdAt: new Date().toISOString(),
+    };
+    item.comments = [...item.comments, newComment];
   } else if (action === 'vote' && optionId && Array.isArray(item.pollOptions)) {
     item.pollOptions = item.pollOptions.map((o) =>
       o.id === optionId ? { ...o, votes: (o.votes || 0) + 1 } : o
     );
   }
-  if (getIsMongoConnected()) {
-    await HrAnnouncement.findOneAndUpdate(idFilter(id), {
-      $set: { likes: item.likes, pollOptions: item.pollOptions },
-    }).catch(() => {});
+
+  // Keep memory cache in sync if item came from DB lean object
+  const memIdx = memoryHr.announcements.findIndex((a) => a.id === item.id);
+  if (memIdx !== -1) {
+    memoryHr.announcements[memIdx] = item;
   }
+
+  if (getIsMongoConnected()) {
+    await HrAnnouncement.findOneAndUpdate(
+      id === 'featured' ? { id: 'featured' } : idFilter(id),
+      {
+        $set: {
+          likes: item.likes,
+          likedBy: item.likedBy,
+          comments: item.comments,
+          pollOptions: item.pollOptions,
+        },
+        ...(id === 'featured'
+          ? {
+              $setOnInsert: {
+                id: 'featured',
+                type: 'announcement',
+                title: item.title || 'CineCraft Studio Ethos',
+                content: item.content || 'Great production happens when craft, trust, and people move in the same frame.',
+                authorName: item.authorName || 'Aarav Mehta',
+                authorRole: item.authorRole || 'Executive Creative Producer',
+                featured: true,
+              },
+            }
+          : {}),
+      },
+      { upsert: id === 'featured', new: true }
+    ).catch(() => {});
+  }
+
+  notifyFeedPostUpdated(item, actorEmail, 'feed_post_updated');
   res.json({ success: true, data: item });
 };
 

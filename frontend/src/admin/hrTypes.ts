@@ -47,6 +47,10 @@ export interface HrEmployee {
   shiftName: string;
   avatarColor: string;
   avatarUrl?: string;
+  portalRole?: 'admin' | 'member';
+  portalActive?: boolean;
+  isOwner?: boolean;
+  passwordSet?: boolean;
   bankDetails: {
     bankName: string;
     accountNumber: string;
@@ -336,6 +340,15 @@ export interface HrBadge {
   createdAt?: string;
 }
 
+export interface HrFeedComment {
+  id?: string;
+  author: string;
+  authorEmail?: string;
+  authorAvatar?: string;
+  text: string;
+  createdAt?: string;
+}
+
 export interface HrAnnouncement {
   id: string;
   type: 'announcement' | 'kudos' | 'poll';
@@ -352,6 +365,8 @@ export interface HrAnnouncement {
   featured?: boolean;
   pinned: boolean;
   likes: number;
+  likedBy?: string[];
+  comments?: HrFeedComment[];
   createdAt?: string;
   pollOptions: Array<{ id: string; label: string; votes: number }>;
 }

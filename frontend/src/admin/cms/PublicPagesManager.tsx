@@ -10,7 +10,7 @@ import {
 } from '../../context/PublicContentContext';
 import { apiUploadAssetFile, getAssetDisplayUrl } from '../api';
 import { SocialPlatformIcon } from '../../Components/Icons';
-import { OpenMoji } from '../hr/AdminVectors';
+import { Save } from 'lucide-react';
 
 export type PublicSectionSlug =
   | 'site-hero'
@@ -315,7 +315,7 @@ export const PublicPagesManager: React.FC<PublicPagesManagerProps> = ({ sectionK
               'Publishing...'
             ) : (
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
-                <OpenMoji hex="1F4BE" size={16} />
+                <Save size={15} strokeWidth={2} />
                 Publish to Live Website
               </span>
             )}

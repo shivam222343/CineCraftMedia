@@ -7,6 +7,7 @@ import {
   getPortalUsers,
   createPortalUser,
   updatePortalUserRole,
+  deletePortalUser,
 } from '../controllers/notificationController.js';
 import { requireAuth, requireAdmin } from '../middleware/auth.js';
 
@@ -23,5 +24,7 @@ router.post('/notifications/reject', rejectRequest);
 router.get('/users', getPortalUsers);
 router.post('/users', createPortalUser);
 router.patch('/users/role', updatePortalUserRole);
+router.delete('/users', deletePortalUser);
+router.delete('/users/:email', deletePortalUser);
 
 export default router;
